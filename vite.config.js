@@ -1,9 +1,12 @@
+import process from "node:process";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 
-const BASE_PATH = "/CashFlow/";
+// Defaults to "/" for Vercel and local dev; GitHub Actions sets VITE_BASE_PATH="/CashFlow/"
+const rawBase = process.env.VITE_BASE_PATH || "/";
+const BASE_PATH = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
 
 export default defineConfig({
   base: BASE_PATH,

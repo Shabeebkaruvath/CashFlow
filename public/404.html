@@ -4,9 +4,9 @@
     <meta charset="utf-8" />
     <title>CashFlow</title>
     <script>
-      // Redirect SPA deep links on GitHub Pages back to /CashFlow/index.html
-      // preserving path, query string, and hash.
-      var pathSegmentsToKeep = 1;
+      // Redirect SPA deep links back to index.html preserving path, query, and hash.
+      // Keeps 1 segment on GitHub Pages (/CashFlow/), 0 segments on root hosts.
+      var pathSegmentsToKeep = window.location.hostname.endsWith("github.io") ? 1 : 0;
       var l = window.location;
       l.replace(
         l.protocol +

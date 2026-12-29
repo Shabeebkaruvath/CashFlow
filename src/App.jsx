@@ -1,6 +1,8 @@
 import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
+import { auth, isFirebaseConfigured } from "./firebase/firebase";
 import BrandMark from "./components/BrandMark";
+import FirebaseConfigNotice from "./components/FirebaseConfigNotice";
 
 import Layout from "./components/Navbar";
 import Home from "./pages/Home";
@@ -20,6 +22,10 @@ import LogoutConfirm from "./pages/settings/Logout";
 function App() {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
+
+  if (!isFirebaseConfigured || !auth) {
+    return <FirebaseConfigNotice />;
+  }
 
   if (loading) {
     return (

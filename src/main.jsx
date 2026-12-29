@@ -6,17 +6,20 @@ import { AuthProvider } from "./context/AuthContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { SnackbarProvider } from "./components/ui/M3Snackbar";
 import { PwaProvider } from "./components/PwaManager";
+import ErrorBoundary from "./components/ErrorBoundary";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
-  <BrowserRouter>
-    <ThemeProvider>
-      <SnackbarProvider>
-        <PwaProvider>
-          <AuthProvider>
-            <App />
-          </AuthProvider>
-        </PwaProvider>
-      </SnackbarProvider>
-    </ThemeProvider>
-  </BrowserRouter>
+  <ErrorBoundary>
+    <BrowserRouter>
+      <ThemeProvider>
+        <SnackbarProvider>
+          <PwaProvider>
+            <AuthProvider>
+              <App />
+            </AuthProvider>
+          </PwaProvider>
+        </SnackbarProvider>
+      </ThemeProvider>
+    </BrowserRouter>
+  </ErrorBoundary>
 );

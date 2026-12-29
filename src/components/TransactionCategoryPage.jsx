@@ -680,7 +680,7 @@ export default function TransactionCategoryPage({ type = "income" }) {
               onChange={(e) =>
                 setEntryForm((prev) => ({ ...prev, remark: e.target.value }))
               }
-              className="w-full rounded-[14px] border border-md-outline-variant bg-md-surface-low px-4 py-2.5 text-sm text-md-on-surface outline-none focus:border-md-primary focus-within:ring-2 focus:ring-md-primary/20 transition"
+              className="w-full rounded-[14px] border border-md-outline-variant bg-md-surface-low px-4 py-2.5 text-sm text-md-on-surface outline-none focus:border-md-primary focus:ring-2 focus:ring-md-primary/20 transition"
             />
           </div>
         </form>

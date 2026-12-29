@@ -8,7 +8,7 @@ import M3Dialog from "../../components/ui/M3Dialog";
 import { useSnackbar } from "../../components/ui/M3Snackbar";
 
 export default function UserProfile() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const { showSnackbar } = useSnackbar();
   const [editOpen, setEditOpen] = useState(false);
   const [displayName, setDisplayName] = useState(user?.displayName || "");
@@ -41,6 +41,7 @@ export default function UserProfile() {
     setSaving(true);
     try {
       await updateProfile(auth.currentUser, { displayName: trimmed });
+      refreshUser();
       setEditOpen(false);
       showSnackbar("Profile updated", "success");
     } catch (error) {

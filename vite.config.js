@@ -3,7 +3,10 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 
+const BASE_PATH = "/CashFlow/";
+
 export default defineConfig({
+  base: BASE_PATH,
   plugins: [
     react(),
     tailwindcss(),
@@ -26,9 +29,9 @@ export default defineConfig({
         display: "standalone",
         display_override: ["standalone", "minimal-ui"],
         orientation: "portrait-primary",
-        scope: "/",
-        start_url: "/?source=pwa",
-        id: "/",
+        scope: BASE_PATH,
+        start_url: `${BASE_PATH}?source=pwa`,
+        id: BASE_PATH,
         categories: ["finance", "productivity", "utilities"],
         icons: [
           {
@@ -55,21 +58,21 @@ export default defineConfig({
             name: "Add Income",
             short_name: "Income",
             description: "Log today's income",
-            url: "/income",
+            url: `${BASE_PATH}income`,
             icons: [{ src: "icons/icon-192x192.png", sizes: "192x192" }],
           },
           {
             name: "Add Expense",
             short_name: "Expense",
             description: "Log today's expense",
-            url: "/expense",
+            url: `${BASE_PATH}expense`,
             icons: [{ src: "icons/icon-192x192.png", sizes: "192x192" }],
           },
           {
             name: "Daily Records",
             short_name: "Records",
             description: "Inspect past daily records",
-            url: "/settings/daily-records",
+            url: `${BASE_PATH}settings/daily-records`,
             icons: [{ src: "icons/icon-192x192.png", sizes: "192x192" }],
           },
         ],
@@ -78,7 +81,7 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
-        navigateFallback: "/index.html",
+        navigateFallback: `${BASE_PATH}index.html`,
         navigateFallbackDenylist: [/^\/__/],
         runtimeCaching: [
           {

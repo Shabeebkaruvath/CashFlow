@@ -2,7 +2,7 @@
 
 A modern personal finance tracker redesigned with **Google Material Design 3 (M3)** and full **Progressive Web App (PWA)** offline support.
 
-**Live preview:** [cashflow-six-pi.vercel.app](https://cashflow-six-pi.vercel.app/)
+**Live preview:** [shabeebkaruvath.github.io/CashFlow](https://shabeebkaruvath.github.io/CashFlow/)
 
 ## Features
 
@@ -51,6 +51,18 @@ A modern personal finance tracker redesigned with **Google Material Design 3 (M3
    yarn preview
    ```
 
-## Deployment
+## Deployment (GitHub Pages)
 
-Configured for Vercel (`vercel.json` SPA rewrites). Pushing to `main` triggers an automatic deployment on Vercel.
+Automated via [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) on every push to `main`.
+
+One-time GitHub setup:
+1. Go to **Repository → Settings → Pages → Build and deployment → Source** and select **GitHub Actions**.
+2. Go to **Repository → Settings → Secrets and variables → Actions → New repository secret** and add:
+   - `VITE_FIREBASE_API_KEY`
+   - `VITE_FIREBASE_AUTH_DOMAIN`
+   - `VITE_FIREBASE_PROJECT_ID`
+   - `VITE_FIREBASE_STORAGE_BUCKET`
+   - `VITE_FIREBASE_MESSAGING_SENDER_ID`
+   - `VITE_FIREBASE_APP_ID`
+   - `VITE_FIREBASE_MEASUREMENT_ID`
+3. In **Firebase Console → Authentication → Settings → Authorized domains**, add `shabeebkaruvath.github.io`.

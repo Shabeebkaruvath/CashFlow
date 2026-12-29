@@ -1,6 +1,6 @@
 {
   "rewrites": [
-    { "source": "/((?!sw\\.js|workbox-.*\\.js|manifest\\.webmanifest|icons/.*|assets/.*|favicon\\.svg|apple-touch-icon\\.png).*)", "destination": "/index.html" }
+    { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [
     {

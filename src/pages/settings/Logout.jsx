@@ -1,56 +1,61 @@
-import React from "react";
-import { auth } from "../../firebase/firebase";
+import { useState } from "react";
 import { signOut } from "firebase/auth";
 import { useNavigate } from "react-router-dom";
+import { Loader2, LogOut } from "lucide-react";
+import { auth } from "../../firebase/firebase";
+import M3Dialog from "../../components/ui/M3Dialog";
+import { useSnackbar } from "../../components/ui/M3Snackbar";
 
 export default function LogoutConfirm({ onCancel }) {
   const navigate = useNavigate();
+  const { showSnackbar } = useSnackbar();
+  const [signingOut, setSigningOut] = useState(false);
 
   const handleLogout = async () => {
+    setSigningOut(true);
     try {
       await signOut(auth);
+      showSnackbar("Signed out successfully", "info");
       navigate("/login");
     } catch (error) {
       console.error("Logout failed:", error);
+      showSnackbar("Could not sign out. Please try again.", "error");
+      setSigningOut(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 px-4">
-      {/* Google-style dialog */}
-      <div className="bg-white rounded-lg shadow-lg max-w-sm w-full animate-fadeIn overflow-hidden">
-        {/* Dialog header with icon */}
-        <div className="p-6 pb-0">
-          <div className="flex justify-center mb-4">
-            <div className="w-12 h-12 rounded-full bg-red-50 flex items-center justify-center">
-              <span className="material-icons-outlined text-red-600">logout</span>
-            </div>
-          </div>
-          <h3 className="text-lg text-center text-gray-800 font-medium">Sign out</h3>
-          <p className="text-center text-gray-600 mt-2 mb-4">
-            Are you sure you want to sign out of your account?
-          </p>
-        </div>
-        
-        {/* Dialog actions - Google places these at the bottom right */}
-        <div className="px-4 py-3 flex justify-end space-x-2 border-t border-gray-100">
-          {/* Cancel button - text only for secondary action */}
+    <M3Dialog
+      open={true}
+      onClose={signingOut ? undefined : onCancel}
+      title="Sign out of CashFlow?"
+      icon={LogOut}
+      iconTone="expense"
+      maxWidth="max-w-sm"
+      actions={
+        <>
           <button
             onClick={onCancel}
-            className="py-2 px-5 text-blue-600 font-medium text-sm rounded-full hover:bg-blue-50 transition-colors"
+            disabled={signingOut}
+            className="px-5 py-2.5 rounded-full text-sm font-medium text-md-primary hover:bg-md-primary-container/50 transition"
           >
             Cancel
           </button>
-          
-          {/* Confirm button - filled for primary action */}
           <button
             onClick={handleLogout}
-            className="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-6 rounded-full text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-blue-300 focus:ring-offset-2"
+            disabled={signingOut}
+            className="px-6 py-2.5 rounded-full text-sm font-semibold bg-md-expense text-md-on-expense hover:opacity-90 transition flex items-center gap-2 disabled:opacity-60"
           >
+            {signingOut && <Loader2 size={15} className="animate-spin" />}
             Sign out
           </button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <p className="text-sm text-md-on-surface-variant">
+        Your financial records remain safely synced in your account and will be
+        available next time you sign in.
+      </p>
+    </M3Dialog>
   );
 }

@@ -1,11 +1,12 @@
-import { Routes, Route, useLocation, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
+import BrandMark from "./components/BrandMark";
 
+import Layout from "./components/Navbar";
 import Home from "./pages/Home";
 import Settings from "./pages/Settings";
 import Income from "./pages/Income";
 import Expense from "./pages/Expence";
-import Navbar from "./components/Navbar";
 import Signup from "./pages/Signin";
 import Login from "./pages/Login";
 import UserProfile from "./pages/settings/Profile";
@@ -16,93 +17,66 @@ import HistoricalData from "./pages/settings/HistoricalData";
 import Downloads from "./pages/settings/Download";
 import LogoutConfirm from "./pages/settings/Logout";
 
- 
-import { useNavigate } from "react-router-dom";
-
 function App() {
-  const location = useLocation();
   const { user, loading } = useAuth();
-    const navigate = useNavigate();
-
-  const authRoutes = ["/login", "/signup"];
-  const isAuthPage = authRoutes.includes(location.pathname);
+  const navigate = useNavigate();
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        Loading...
+      <div className="min-h-dvh flex flex-col items-center justify-center bg-md-surface text-md-on-surface gap-4">
+        <BrandMark size={56} className="animate-pulse" />
+        <div className="w-8 h-8 rounded-full border-3 border-md-outline-variant border-t-md-primary animate-spin" />
+        <p className="text-sm font-medium text-md-on-surface-variant">
+          Loading CashFlow...
+        </p>
       </div>
     );
   }
 
   return (
-    <div className={isAuthPage ? "min-h-screen" : "pt-0  "}>
-      {!isAuthPage && <Navbar />}
+    <Routes>
+      {/* Public Auth Routes */}
+      <Route
+        path="/login"
+        element={!user ? <Login /> : <Navigate to="/" replace />}
+      />
+      <Route
+        path="/signup"
+        element={!user ? <Signup /> : <Navigate to="/" replace />}
+      />
 
-      <Routes>
-        <Route path="/" element={user ? <Home /> : <Navigate to="/login" />} />
-        <Route
-          path="/income"
-          element={user ? <Income /> : <Navigate to="/login" />}
-        />
-        <Route
-          path="/expense"
-          element={user ? <Expense /> : <Navigate to="/login" />}
-        />
-        <Route
-          path="/settings"
-          element={user ? <Settings /> : <Navigate to="/login" />}
-        />
-        <Route
-          path="/login"
-          element={!user ? <Login /> : <Navigate to="/" />}
-        />
-        <Route
-          path="/signup"
-          element={!user ? <Signup /> : <Navigate to="/" />}
-        />
-        <Route
-          path="/settings"
-          element={user ? <Settings /> : <Navigate to="/login" />}
-        />
-        <Route
-          path="/settings/profile"
-          element={user ? <UserProfile /> : <Navigate to="/login" />}
-        />
-        <Route
-          path="/settings/download"
-          element={user ? <Downloads /> : <Navigate to="/login" />}
-        />
+      {/* Protected App Shell */}
+      <Route
+        element={user ? <Layout /> : <Navigate to="/login" replace />}
+      >
+        <Route path="/" element={<Home />} />
+        <Route path="/income" element={<Income />} />
+        <Route path="/expense" element={<Expense />} />
+        <Route path="/settings" element={<Settings />} />
+        <Route path="/settings/profile" element={<UserProfile />} />
         <Route
           path="/settings/initial-balance"
-          element={user ? <InitialBankBalance /> : <Navigate to="/login" />}
+          element={<InitialBankBalance />}
         />
         <Route
           path="/settings/daily-records"
-          element={user ? <DayRecordChecker /> : <Navigate to="/login" />}
+          element={<DayRecordChecker />}
         />
-         
-        <Route
-          path="/settings/categories"
-          element={user ? <CategoryRecords /> : <Navigate to="/login" />}
-        />
-        <Route
-          path="/settings/history-data"
-          element={user ? <HistoricalData /> : <Navigate to="/login" />}
-        />
-        HistoricalData
+        <Route path="/settings/categories" element={<CategoryRecords />} />
+        <Route path="/settings/history-data" element={<HistoricalData />} />
+        <Route path="/settings/download" element={<Downloads />} />
         <Route
           path="/settings/logout"
-          element={
-            user ? (
-              <LogoutConfirm onCancel={() => navigate(-1)} /> // Go back one page
-            ) : (
-              <Navigate to="/login" />
-            )
-          }
+          element={<LogoutConfirm onCancel={() => navigate("/settings")} />}
         />
-      </Routes>
-    </div>
+      </Route>
+
+      {/* Fallback */}
+      <Route
+        path="*"
+        element={<Navigate to={user ? "/" : "/login"} replace />}
+      />
+    </Routes>
   );
 }
 

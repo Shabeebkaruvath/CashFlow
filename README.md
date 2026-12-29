@@ -1,115 +1,56 @@
-# 💸 CashFlow _ 
-# live priview (https://cashflow-six-pi.vercel.app/)
+# CashFlow
 
-A modern financial dashboard app to help you track your **income**, **expenses**, and manage your money smartly — all in one place.
+A modern personal finance tracker redesigned with **Google Material Design 3 (M3)** and full **Progressive Web App (PWA)** offline support.
 
-## ✨ Features
+**Live preview:** [cashflow-six-pi.vercel.app](https://cashflow-six-pi.vercel.app/)
 
-- 📈 Track categorized income and expenses
-- 📅 Daily summaries with date-wise filtering
-- ➕ Add new categories, amounts, and remarks easily
-- 🧠 Insights into spending habits
-- 🔐 Auth and user-specific data storage
+## Features
 
-## 🛠 Tech Stack
+- **Material 3 Design System**: Tonal color palettes, adaptive Navigation Drawer / Rail / Bottom Bar, rounded containers, smooth transitions, and Light/Dark theme support.
+- **Full PWA & Offline Support**:
+  - Auto-generated Web App Manifest with `any` and `maskable` icons and app shortcuts.
+  - Workbox Service Worker with precaching, font caching, and SPA offline navigation fallback.
+  - Firebase Firestore persistent local cache for reading and writing entries offline.
+  - Built-in install prompt, iOS Add-to-Home-Screen hint, update banner, and offline status indicator.
+- **Dashboard Analytics**: Current bank balance, today's income/expense, monthly net cash flow, 7-day trend chart, recent activity feed, and Quick Add dialog/FAB.
+- **Income & Expense Management**: Categorized daily tracking with add, edit, rename, delete, search, and confirmation dialogs.
+- **Historical Data & Daily Records**: View any date's income & expense breakdown and add/edit/delete past entries safely.
+- **Offline-Ready Reports**: Export monthly summaries as **PDF** (bundled `jspdf`) or **CSV**.
 
-<<<<<<< HEAD
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Tech Stack
 
-# 💰 Personal Finance Tracker
+- **Frontend**: React 19, Vite 6, Tailwind CSS v4, React Router v7, Lucide Icons
+- **PWA**: `vite-plugin-pwa`, Workbox
+- **Backend**: Firebase Auth & Firestore (with persistent local cache)
+- **Exports**: `jspdf` (offline PDF generation) & CSV
 
-A simple yet powerful personal finance tracker built with React and Firebase. Track your income and expenses by category and date, view your current bank balance, and manage your finances all in one place.
+## Getting Started
 
-## ✨ Features
+1. Clone the repository and install dependencies:
+   ```bash
+   git clone https://github.com/Shabeebkaruvath/CashFlow.git
+   cd CashFlow
+   yarn install
+   ```
 
-- 🔐 User authentication (Firebase Auth)
-- 💼 Income & Expense tracking with categories
-- 📅 Daily record selection and review
-- 📊 Auto-calculated daily and total bank balance
-- 🧾 View and update initial bank balance
-- 🛠️ Real-time Firestore integration
-- 💻 Responsive and clean UI
+2. Create a `.env` file with your Firebase configuration:
+   ```env
+   VITE_FIREBASE_API_KEY=your-api-key
+   VITE_FIREBASE_AUTH_DOMAIN=your-auth-domain
+   VITE_FIREBASE_PROJECT_ID=your-project-id
+   VITE_FIREBASE_STORAGE_BUCKET=your-storage-bucket
+   VITE_FIREBASE_MESSAGING_SENDER_ID=your-sender-id
+   VITE_FIREBASE_APP_ID=your-app-id
+   VITE_FIREBASE_MEASUREMENT_ID=your-measurement-id
+   ```
 
-## 📸 Screenshots
+3. Run in development or build for production:
+   ```bash
+   yarn dev
+   yarn build
+   yarn preview
+   ```
 
-![Cashflow](https://github.com/user-attachments/assets/d9dd56a9-bfbc-4904-ad35-fe90a49bede8)
+## Deployment
 
-
-## 🔧 Tech Stack
-
-- **Frontend**: React, TailwindCSS
-- **Backend**: Firebase (Firestore, Auth)
-
-## 🚀 Getting Started
-
-### 1. Clone the Repo
-
-```bash
-git clone https://github.com/your-username/your-repo-name.git
-cd your-repo-name
-2. Install Dependencies
-bash
-Copy
-Edit
-npm install
-3. Configure Firebase
-Create a .env file in the root and add your Firebase config:
-
-env
-Copy
-Edit
-VITE_FIREBASE_API_KEY=your-api-key
-VITE_FIREBASE_AUTH_DOMAIN=your-auth-domain
-VITE_FIREBASE_PROJECT_ID=your-project-id
-VITE_FIREBASE_STORAGE_BUCKET=your-storage-bucket
-VITE_FIREBASE_MESSAGING_SENDER_ID=your-sender-id
-VITE_FIREBASE_APP_ID=your-app-id
-VITE_FIREBASE_MEASUREMENT_ID=your-measurement-id
-Note: Never commit your .env file. It’s ignored in .gitignore.
-
-4. Run the App
-bash
-Copy
-Edit
-npm run dev
-The app should now be running at http://localhost:5173
-
-📁 Folder Structure (Simplified)
-bash
-Copy
-Edit
-src/
-├── components/       # Reusable components
-├── firebase/         # Firebase config
-├── pages/            # Page components like Income, Expense, Settings
-├── App.jsx
-├── main.jsx
-🛡️ Security & Environment
-Firebase credentials are stored securely using .env variables.
-
-Sensitive files like .env are listed in .gitignore.
-
-📌 Todo
-Add export/reporting options (PDF/CSV)
-
-Monthly summaries and charts
-
-Dark mode toggle 🌙
-
-📃 License
-This project is licensed under the MIT License.
-=======
-- React + Tailwind CSS
-- Firebase (Firestore for real-time database)
-- Shadcn/UI for clean UI components
-
-## 🚀 Getting Started
-
-Clone the project and install dependencies:
-
-```bash
-git clone https://github.com/Shabeebkaruvath/CashFlow.git
-cd CashFlow
-npm install
-npm start
->>>>>>> e719d401b4706e15f8cabf74466c13b9220fed8a
+Configured for Vercel (`vercel.json` SPA rewrites). Pushing to `main` triggers an automatic deployment on Vercel.

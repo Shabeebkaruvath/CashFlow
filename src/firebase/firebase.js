@@ -6,7 +6,12 @@ import {
   browserSessionPersistence,
   inMemoryPersistence,
 } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import {
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  getFirestore,
+} from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -23,15 +28,23 @@ const auth = getAuth(app);
 
 // Add multiple persistence types with fallbacks
 setPersistence(auth, browserLocalPersistence)
-  .catch(() => {
-    console.log("Falling back to session persistence");
-    return setPersistence(auth, browserSessionPersistence);
-  })
+  .catch(() => setPersistence(auth, browserSessionPersistence))
   .catch((error) => {
     console.error("Auth persistence error:", error);
     return setPersistence(auth, inMemoryPersistence);
   });
 
-const db = getFirestore(app);
+// Enable Firestore persistent offline cache for true offline PWA support
+let db;
+try {
+  db = initializeFirestore(app, {
+    localCache: persistentLocalCache({
+      tabManager: persistentMultipleTabManager(),
+    }),
+  });
+} catch (error) {
+  console.warn("Falling back to default Firestore cache:", error);
+  db = getFirestore(app);
+}
 
 export { auth, db };

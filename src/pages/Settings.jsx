@@ -1,159 +1,279 @@
-import React, { useEffect, useState } from "react";
-import { auth } from "../firebase/firebase";
-import { onAuthStateChanged } from "firebase/auth";
-import { useNavigate, useLocation } from "react-router-dom";
-
-// Import individual settings pages (kept from original)
-import UserProfile from "./settings/Profile";
-import InitialBankBalance from "./settings/InitialBB";
-import DayRecordChecker from "./settings/Dailydata";
-import CategoryRecords from "./settings/Categories";
-import HistoricalData from "./settings/HistoricalData";
-import LogoutConfirm from "./settings/Logout";
- 
+import { useNavigate } from "react-router-dom";
+import {
+  CalendarDays,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
+  Download,
+  FileDown,
+  FolderKanban,
+  Landmark,
+  LogOut,
+  Moon,
+  Smartphone,
+  Sun,
+  UserCircle,
+  Wifi,
+  WifiOff,
+} from "lucide-react";
+import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
+import { usePwa } from "../components/PwaManager";
 
 export default function Settings() {
   const navigate = useNavigate();
-  const location = useLocation();
-  const [activeTab, setActiveTab] = useState("profile");
+  const { user } = useAuth();
+  const { theme, toggleTheme } = useTheme();
+  const { canInstall, isInstalled, isIos, isOnline, promptInstall } = usePwa();
 
-  useEffect(() => {
-    // Extract current path to highlight active tab
-    const path = location.pathname.split("/").pop();
-    if (path && path !== "settings") {
-      setActiveTab(path);
-    }
-
-    // Auth check (kept from original)
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      if (!user) navigate("/login");
-    });
-    return () => unsubscribe();
-  }, [navigate, location]);
-
-  const settingsOptions = [
+  const sections = [
     {
-      name: "Profile",
-      path: "profile",
-      icon: "account_circle",
-      description: "Personal information and account settings",
+      title: "Account",
+      items: [
+        {
+          name: "Profile",
+          path: "profile",
+          icon: UserCircle,
+          tone: "primary",
+          description: "View and update your account name",
+        },
+        {
+          name: "Initial Balance",
+          path: "initial-balance",
+          icon: Landmark,
+          tone: "primary",
+          description: "Set your starting bank balance",
+        },
+      ],
     },
     {
-      name: "Initial Balance",
-      path: "initial-balance",
-      icon: "account_balance",
-      description: "Set your starting account balance",
+      title: "Data & Reports",
+      items: [
+        {
+          name: "Daily Records",
+          path: "daily-records",
+          icon: CalendarDays,
+          tone: "secondary",
+          description: "Review income & expenses for any day",
+        },
+        {
+          name: "Category Records",
+          path: "categories",
+          icon: FolderKanban,
+          tone: "secondary",
+          description: "Browse monthly totals by category",
+        },
+        {
+          name: "Historical Data",
+          path: "history-data",
+          icon: Clock,
+          tone: "secondary",
+          description: "Add, edit, or delete past entries",
+        },
+        {
+          name: "Export & Download",
+          path: "download",
+          icon: FileDown,
+          tone: "income",
+          description: "Download monthly reports as PDF or CSV",
+        },
+      ],
     },
-    
     {
-      name: "Daily Records",
-      path: "daily-records",
-      icon: "calendar_today", // or "view_list"
-      description: "Manage your daily transaction records",
-    },
-
-    {
-      name: "Categories",
-      path: "categories",
-      icon: "category",
-      description: "Customize expense and income categories",
-    },
-    
-    {
-      name: "Historical Data",
-      path: "history-data",
-      icon: "history",
-      description: "Add past income and expense entries",
-    },
-     
-    {
-      name: "Download",
-      path: "download",
-      icon: "download",
-      description: "Download your financial data",
-    },
-    {
-      name: "Logout",
-      path: "logout",
-      icon: "logout",
-      description: "Sign out from your account",
-      danger: true,
+      title: "Session",
+      items: [
+        {
+          name: "Sign out",
+          path: "logout",
+          icon: LogOut,
+          tone: "expense",
+          description: "Log out from this device",
+          danger: true,
+        },
+      ],
     },
   ];
 
-  const handleOptionClick = (path) => {
-    setActiveTab(path);
-    navigate(`/settings/${path}`);
+  const toneStyles = {
+    primary: "bg-md-primary-container text-md-on-primary-container",
+    secondary: "bg-md-secondary-container text-md-on-secondary-container",
+    income: "bg-md-income-container text-md-on-income-container",
+    expense: "bg-md-expense-container text-md-on-expense-container",
   };
 
+  const initials = user?.displayName
+    ? user.displayName.charAt(0).toUpperCase()
+    : user?.email
+    ? user.email.charAt(0).toUpperCase()
+    : "U";
+
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      {/* Google-style top app bar with slight elevation */}
-      <header className="bg-white py-3 px-4 md:px-6 shadow-sm sticky top-0 z-10">
-        <div className="max-w-4xl mx-auto flex items-center justify-center m-2">
-          <span className="material-icons-outlined mr-1 text-black text-3xl">
-            settings
-          </span>
-          <h1 className="text-3xl font-light text-gray-800">Settings</h1>
-        </div>
+    <div className="space-y-6 animate-m3-fade-up max-w-3xl mx-auto">
+      <header>
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-md-on-surface">
+          Settings
+        </h1>
+        <p className="text-sm text-md-on-surface-variant mt-0.5">
+          Manage your profile, preferences, and financial records.
+        </p>
       </header>
 
-      {/* Content container */}
-      <div className="flex-1 max-w-4xl mx-auto w-full px-4 md:px-6 py-6">
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-          {/* Settings menu */}
-          <div className="divide-y divide-gray-100">
-            {settingsOptions.map((option) => (
+      {/* Profile Summary Card */}
+      <button
+        onClick={() => navigate("/settings/profile")}
+        className="w-full text-left flex items-center gap-4 rounded-[24px] bg-md-surface-lowest border border-md-outline-variant/40 p-5 m3-elev-1 hover:bg-md-surface-low transition"
+      >
+        <div className="w-14 h-14 rounded-full bg-md-primary text-md-on-primary flex items-center justify-center text-xl font-bold shrink-0">
+          {initials}
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-base font-bold text-md-on-surface truncate">
+            {user?.displayName || "CashFlow User"}
+          </p>
+          <p className="text-sm text-md-on-surface-variant truncate">
+            {user?.email || "No email linked"}
+          </p>
+        </div>
+        <ChevronRight size={20} className="text-md-on-surface-variant shrink-0" />
+      </button>
+
+      {/* Preferences & PWA Status Card */}
+      <section className="rounded-[24px] bg-md-surface-lowest border border-md-outline-variant/40 overflow-hidden m3-elev-1 divide-y divide-md-outline-variant/30">
+        {/* Theme Toggle */}
+        <button
+          onClick={toggleTheme}
+          className="w-full flex items-center gap-4 px-5 py-4 hover:bg-md-surface-low transition text-left"
+        >
+          <div className="w-10 h-10 rounded-2xl bg-md-secondary-container text-md-on-secondary-container flex items-center justify-center shrink-0">
+            {theme === "dark" ? <Sun size={20} /> : <Moon size={20} />}
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-md-on-surface">
+              Appearance
+            </p>
+            <p className="text-xs text-md-on-surface-variant">
+              Currently using {theme === "dark" ? "Dark" : "Light"} Material 3 theme
+            </p>
+          </div>
+          <span className="px-3 py-1 rounded-full bg-md-surface-container text-xs font-semibold text-md-on-surface">
+            {theme === "dark" ? "Dark" : "Light"}
+          </span>
+        </button>
+
+        {/* PWA Status & Install */}
+        <div className="flex items-center gap-4 px-5 py-4">
+          <div
+            className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+              isInstalled
+                ? "bg-md-income-container text-md-on-income-container"
+                : "bg-md-primary-container text-md-on-primary-container"
+            }`}
+          >
+            {isInstalled ? <CheckCircle2 size={20} /> : <Smartphone size={20} />}
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-md-on-surface">
+              {isInstalled ? "App Installed" : "Install CashFlow App"}
+            </p>
+            <p className="text-xs text-md-on-surface-variant">
+              {isInstalled
+                ? "Running in standalone mode with offline caching."
+                : canInstall
+                ? "Install to home screen for instant offline access."
+                : isIos
+                ? "On iOS: tap Share, then 'Add to Home Screen'."
+                : "Open in a supported browser to install on your device."}
+            </p>
+          </div>
+          {canInstall && (
+            <button
+              onClick={promptInstall}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-md-primary text-md-on-primary text-xs font-semibold hover:opacity-90 transition shrink-0"
+            >
+              <Download size={14} />
+              Install
+            </button>
+          )}
+        </div>
+
+        {/* Network Sync Status */}
+        <div className="flex items-center gap-4 px-5 py-4">
+          <div
+            className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+              isOnline
+                ? "bg-md-income-container text-md-on-income-container"
+                : "bg-md-warning-container text-md-on-warning-container"
+            }`}
+          >
+            {isOnline ? <Wifi size={20} /> : <WifiOff size={20} />}
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-md-on-surface">
+              Sync Status
+            </p>
+            <p className="text-xs text-md-on-surface-variant">
+              {isOnline
+                ? "Online — changes sync in real time with Firebase."
+                : "Offline — cached locally and will sync when back online."}
+            </p>
+          </div>
+          <span
+            className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
+              isOnline
+                ? "bg-md-income-container text-md-on-income-container"
+                : "bg-md-warning-container text-md-on-warning-container"
+            }`}
+          >
+            {isOnline ? "Online" : "Offline"}
+          </span>
+        </div>
+      </section>
+
+      {/* Settings Groups */}
+      {sections.map((section) => (
+        <section key={section.title} className="space-y-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-md-on-surface-variant px-2">
+            {section.title}
+          </h2>
+          <div className="rounded-[24px] bg-md-surface-lowest border border-md-outline-variant/40 overflow-hidden m3-elev-1 divide-y divide-md-outline-variant/30">
+            {section.items.map((item) => (
               <button
-                key={option.name}
-                onClick={() => handleOptionClick(option.path)}
-                className={`w-full text-left flex items-center px-6 py-4 hover:bg-gray-50 focus:outline-none transition-colors ${
-                  activeTab === option.path ? "bg-blue-50" : ""
-                }`}
+                key={item.path}
+                onClick={() => navigate(`/settings/${item.path}`)}
+                className="w-full flex items-center gap-4 px-5 py-4 hover:bg-md-surface-low transition text-left"
               >
-                <span
-                  className={`material-icons-outlined mr-4 text-xl ${
-                    option.danger
-                      ? "text-red-600"
-                      : activeTab === option.path
-                      ? "text-blue-600"
-                      : "text-gray-500"
+                <div
+                  className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                    toneStyles[item.tone]
                   }`}
                 >
-                  {option.icon}
-                </span>
-
-                <div className="flex-1">
-                  <span
-                    className={`text-base font-medium ${
-                      option.danger ? "text-red-600" : "text-gray-800"
+                  <item.icon size={20} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p
+                    className={`text-sm font-semibold ${
+                      item.danger ? "text-md-expense" : "text-md-on-surface"
                     }`}
                   >
-                    {option.name}
-                  </span>
-                  <p className="text-sm text-gray-500 mt-0.5">
-                    {option.description}
+                    {item.name}
+                  </p>
+                  <p className="text-xs text-md-on-surface-variant mt-0.5">
+                    {item.description}
                   </p>
                 </div>
-
-                <span className="material-icons-outlined text-gray-400">
-                  chevron_right
-                </span>
+                <ChevronRight
+                  size={18}
+                  className="text-md-on-surface-variant shrink-0"
+                />
               </button>
             ))}
           </div>
-        </div>
+        </section>
+      ))}
 
-        {/* Footer with additional links - optional */}
-        <div className="mt-8 text-center text-sm text-gray-500 flex flex-wrap justify-center gap-x-6 gap-y-2">
-          <p className="hover:text-blue-600 cursor-pointer">Help</p>
-          <p className="hover:text-blue-600 cursor-pointer">Privacy Policy</p>
-          <p className="hover:text-blue-600 cursor-pointer">Terms of Service</p>
-        </div>
-      </div>
-
-      {/* Safe area spacing */}
-      <div className="pb-6 md:pb-8" />
+      <p className="text-center text-xs text-md-on-surface-variant/70 pt-2">
+        CashFlow PWA · Material 3 Edition
+      </p>
     </div>
   );
 }

@@ -1,334 +1,235 @@
-import React, { useState } from "react";
-import { auth, db } from "../../firebase/firebase";
+import { useState } from "react";
 import { doc, getDoc } from "firebase/firestore";
 import {
-  X,
-  Calendar,
-  ArrowLeft,
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
+  Loader2,
+  TrendingDown,
+  TrendingUp,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { auth, db } from "../../firebase/firebase";
+import {
+  formatCurrency,
+  formatDisplayDate,
+  getTodayDate,
+  parseLocalDate,
+} from "../../utils/firestoreHelpers";
+import SettingsPageHeader from "../../components/ui/SettingsPageHeader";
+import M3EmptyState from "../../components/ui/M3EmptyState";
+import { useSnackbar } from "../../components/ui/M3Snackbar";
 
 export default function DayRecordChecker() {
-  const [selectedDate, setSelectedDate] = useState("");
+  const [selectedDate, setSelectedDate] = useState(getTodayDate());
   const [dailyData, setDailyData] = useState(null);
-  const [showDayPopup, setShowDayPopup] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const navigate = useNavigate();
+  const { showSnackbar } = useSnackbar();
 
-  const fetchDayData = async () => {
-    if (!selectedDate) {
-      setError("Please select a date");
-      setTimeout(() => setError(""), 3000);
+  const fetchDayData = async (dateToFetch = selectedDate) => {
+    if (!dateToFetch) {
+      showSnackbar("Please select a date", "error");
       return;
     }
-
     const user = auth.currentUser;
-    if (!user) {
-      setError("You must be logged in to view records");
-      setTimeout(() => setError(""), 3000);
-      return;
-    }
+    if (!user) return;
 
     setLoading(true);
-    setError("");
-
+    setHasSearched(true);
     try {
-      const ref = doc(db, "users", user.uid, "records", selectedDate);
+      const ref = doc(db, "users", user.uid, "records", dateToFetch);
       const snap = await getDoc(ref);
-
-      if (snap.exists()) {
-        setDailyData(snap.data());
-        setShowDayPopup(true);
-      } else {
-        setError("No data found for this date");
-        setTimeout(() => setError(""), 3000);
-      }
+      setDailyData(snap.exists() ? snap.data() : null);
     } catch (err) {
       console.error("Error fetching daily data:", err);
-      setError("Failed to fetch data. Please try again.");
-      setTimeout(() => setError(""), 3000);
+      showSnackbar("Failed to load daily record", "error");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDateChange = (e) => {
-    setSelectedDate(e.target.value);
+  const shiftDay = (delta) => {
+    const parsed = parseLocalDate(selectedDate) || new Date();
+    parsed.setDate(parsed.getDate() + delta);
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, "0");
+    const d = String(parsed.getDate()).padStart(2, "0");
+    const nextDate = `${y}-${m}-${d}`;
+    setSelectedDate(nextDate);
+    fetchDayData(nextDate);
   };
 
-  const formatDate = (dateString) => {
-    if (!dateString) return "";
-    const options = {
-      weekday: "long",
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    };
-    return new Date(dateString).toLocaleDateString(undefined, options);
-  };
-
-  const handlePrevDay = () => {
-    if (!selectedDate) return;
-    const date = new Date(selectedDate);
-    date.setDate(date.getDate() - 1);
-    const newDate = date.toISOString().split("T")[0];
-    setSelectedDate(newDate);
-  };
-
-  const handleNextDay = () => {
-    if (!selectedDate) return;
-    const date = new Date(selectedDate);
-    date.setDate(date.getDate() + 1);
-    const newDate = date.toISOString().split("T")[0];
-    setSelectedDate(newDate);
-  };
+  const totalIncome = Number(dailyData?.totalIncome) || 0;
+  const totalExpense = Number(dailyData?.totalExpense) || 0;
+  const net = totalIncome - totalExpense;
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col p-0 m-5">
-      {/* App Bar */}
-      <header className="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-20">
-        <div className="max-w-6xl mx-auto">
-          <div className="flex items-center justify-between px-4 h-14">
-            <div className="flex items-center">
-              <button
-                onClick={() => navigate("/settings")}
-                className="p-2 rounded-full hover:bg-gray-100 flex items-center"
-                aria-label="Back"
-              >
-                <ArrowLeft size={20} className="text-gray-600" />
-              </button>
-              <h1 className="text-xl font-normal ml-3 text-gray-800 flex items-center gap-2">
-                <Calendar size={20} className="text-gray-600" />
-                Day Records
-              </h1>
-            </div>
-          </div>
-        </div>
-      </header>
+    <div className="max-w-3xl mx-auto space-y-6 animate-m3-fade-up">
+      <SettingsPageHeader
+        title="Daily Records"
+        subtitle="Inspect both income and expense entries for any date"
+      />
 
-      {/* Mobile Menu */}
-      {isMobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-10 bg-black bg-opacity-50 lg:hidden"
-          onClick={() => setIsMobileMenuOpen(false)}
-        >
-          <div
-            className="bg-white w-64 h-full shadow-lg"
-            onClick={(e) => e.stopPropagation()}
+      {/* Date Picker Card */}
+      <section className="rounded-[24px] bg-md-surface-lowest border border-md-outline-variant/40 p-5 m3-elev-1 space-y-4">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => shiftDay(-1)}
+            aria-label="Previous day"
+            className="p-2.5 rounded-full bg-md-surface-container text-md-on-surface hover:bg-md-surface-high transition shrink-0"
           >
-            <div className="p-4 border-b border-gray-200">
-              <h2 className="text-lg font-medium text-gray-800">Finance App</h2>
-            </div>
-            <nav className="p-2">
-              <button
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
-                  navigate("/settings");
-                }}
-                className="flex items-center w-full p-3 text-gray-700 hover:bg-gray-100 rounded-lg"
-              >
-                <ArrowLeft size={18} className="mr-3" />
-                Back to Settings
-              </button>
-              {/* Add more menu items here */}
-            </nav>
-          </div>
+            <ChevronLeft size={19} />
+          </button>
+
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={(e) => setSelectedDate(e.target.value)}
+            className="flex-1 rounded-[14px] border border-md-outline-variant bg-md-surface-low px-4 py-2.5 text-sm font-medium text-md-on-surface outline-none focus:border-md-primary focus:ring-2 focus:ring-md-primary/20 transition"
+          />
+
+          <button
+            onClick={() => shiftDay(1)}
+            aria-label="Next day"
+            className="p-2.5 rounded-full bg-md-surface-container text-md-on-surface hover:bg-md-surface-high transition shrink-0"
+          >
+            <ChevronRight size={19} />
+          </button>
         </div>
-      )}
 
-      <main className="flex-1 max-w-3xl mx-auto w-full px-4 py-6">
-        {/* Date Selector Card */}
-        <section className="bg-white rounded-lg shadow mb-6 overflow-hidden">
-          <div className="bg-blue-50 px-6 py-4 border-b border-blue-100">
-            <h2 className="text-lg font-medium text-gray-800">
-              Check Day's Record
-            </h2>
+        <button
+          onClick={() => fetchDayData()}
+          disabled={loading || !selectedDate}
+          className="w-full h-11 rounded-full bg-md-primary text-md-on-primary text-sm font-semibold hover:opacity-90 transition flex items-center justify-center gap-2 disabled:opacity-60"
+        >
+          {loading ? (
+            <Loader2 size={16} className="animate-spin" />
+          ) : (
+            <CalendarDays size={16} />
+          )}
+          View Record
+        </button>
+      </section>
+
+      {/* Results */}
+      {loading ? (
+        <div className="h-52 rounded-[24px] bg-md-surface-container animate-pulse" />
+      ) : hasSearched && !dailyData ? (
+        <M3EmptyState
+          icon={CalendarDays}
+          title="No records for this date"
+          description={`Nothing was logged on ${formatDisplayDate(selectedDate)}.`}
+        />
+      ) : dailyData ? (
+        <section className="space-y-4">
+          <p className="text-sm font-semibold text-md-on-surface-variant px-1">
+            {formatDisplayDate(selectedDate, {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            })}
+          </p>
+
+          {/* Summary Row */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-[20px] bg-md-income-container/70 text-md-on-income-container p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide opacity-80">
+                Income
+              </p>
+              <p className="text-xl font-bold tabular-nums mt-1">
+                {formatCurrency(totalIncome)}
+              </p>
+            </div>
+            <div className="rounded-[20px] bg-md-expense-container/70 text-md-on-expense-container p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide opacity-80">
+                Expense
+              </p>
+              <p className="text-xl font-bold tabular-nums mt-1">
+                {formatCurrency(totalExpense)}
+              </p>
+            </div>
+            <div className="rounded-[20px] bg-md-secondary-container text-md-on-secondary-container p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide opacity-80">
+                Net
+              </p>
+              <p className="text-xl font-bold tabular-nums mt-1">
+                {net >= 0 ? "+" : ""}
+                {formatCurrency(net)}
+              </p>
+            </div>
           </div>
 
-          <div className="p-6">
-            <div className="mb-6">
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Select Date
-              </label>
-              <div className="flex items-center">
-                <button
-                  onClick={handlePrevDay}
-                  className="p-2 rounded-full hover:bg-gray-100 focus:outline-none"
-                  aria-label="Previous day"
-                >
-                  <ChevronLeft size={20} className="text-gray-600" />
-                </button>
-
-                <div className="relative flex-1 mx-2">
-                  <div className="flex items-center justify-center border border-gray-300 rounded-lg bg-white overflow-hidden focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500">
-                    <Calendar size={18} className="ml-3 text-gray-400" />
-                    <input
-                      type="date"
-                      value={selectedDate}
-                      onChange={handleDateChange}
-                      className="flex-1 py-2 px-3 text-gray-700 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  onClick={handleNextDay}
-                  className="p-2 rounded-full hover:bg-gray-100 focus:outline-none"
-                  aria-label="Next day"
-                >
-                  <ChevronRight size={20} className="text-gray-600" />
-                </button>
-              </div>
+          {/* Income & Expense Lists */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="rounded-[24px] bg-md-surface-lowest border border-md-outline-variant/40 p-5 m3-elev-1">
+              <h3 className="text-sm font-bold text-md-income flex items-center gap-2 mb-3">
+                <TrendingUp size={17} />
+                Income ({dailyData.income?.length || 0})
+              </h3>
+              {dailyData.income?.length ? (
+                <ul className="space-y-2">
+                  {dailyData.income.map((item, i) => (
+                    <li
+                      key={i}
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-md-surface-low"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-md-on-surface truncate">
+                          {item.remark || item.category}
+                        </p>
+                        <p className="text-xs text-md-on-surface-variant">
+                          {item.category}
+                        </p>
+                      </div>
+                      <span className="text-sm font-bold tabular-nums text-md-income shrink-0">
+                        +{formatCurrency(item.amount)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs italic text-md-on-surface-variant">
+                  No income recorded.
+                </p>
+              )}
             </div>
 
-            {error && (
-              <div className="mb-6 flex items-center p-3 text-sm bg-red-50 border-l-4 border-red-500 text-red-700">
-                <X size={16} className="mr-2 flex-shrink-0" />
-                {error}
-              </div>
-            )}
-
-            <button
-              onClick={fetchDayData}
-              disabled={loading || !selectedDate}
-              className={`w-full flex items-center justify-center py-2.5 px-4 rounded-lg           text-white font-medium transition ${
-                !selectedDate
-                  ? "bg-blue-200 cursor-not-allowed"
-                  : loading
-                  ? "bg-blue-400 cursor-wait"
-                  : "bg-blue-600 hover:bg-blue-700 shadow-sm hover:shadow"
-              }`}
-            >
-              {loading ? (
-                <>
-                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></div>
-                  Loading...
-                </>
+            <div className="rounded-[24px] bg-md-surface-lowest border border-md-outline-variant/40 p-5 m3-elev-1">
+              <h3 className="text-sm font-bold text-md-expense flex items-center gap-2 mb-3">
+                <TrendingDown size={17} />
+                Expense ({dailyData.expense?.length || 0})
+              </h3>
+              {dailyData.expense?.length ? (
+                <ul className="space-y-2">
+                  {dailyData.expense.map((item, i) => (
+                    <li
+                      key={i}
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-md-surface-low"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-md-on-surface truncate">
+                          {item.remark || item.category}
+                        </p>
+                        <p className="text-xs text-md-on-surface-variant">
+                          {item.category}
+                        </p>
+                      </div>
+                      <span className="text-sm font-bold tabular-nums text-md-expense shrink-0">
+                        -{formatCurrency(item.amount)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               ) : (
-                "View Record"
+                <p className="text-xs italic text-md-on-surface-variant">
+                  No expenses recorded.
+                </p>
               )}
-            </button>
+            </div>
           </div>
         </section>
-      </main>
-
-      {/* Monochromatic Themed Modal */}
-      {showDayPopup && dailyData && (
-        <div
-          className="fixed inset-0 bg-black bg-opacity-40 z-50 flex items-center justify-center p-4 backdrop-blur-sm"
-          onClick={() => setShowDayPopup(false)}
-        >
-          <div
-            className="bg-gray-50 w-full max-w-lg rounded-xl shadow-2xl overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
-            <div className="bg-gray-800 text-gray-50 px-6 py-4">
-              <div className="flex justify-between items-center">
-                <h3 className="text-xl font-semibold flex items-center">
-                  <Calendar size={20} className="mr-2" />
-                  {formatDate(selectedDate)}
-                </h3>
-                <button
-                  onClick={() => setShowDayPopup(false)}
-                  className="bg-gray-700 hover:bg-gray-600 rounded-full p-1 transition duration-150"
-                >
-                  <X size={22} />
-                </button>
-              </div>
-            </div>
-
-            {/* Modal Content */}
-            <div className="px-6 py-5 max-h-96 overflow-y-auto">
-              {/* Summary Cards */}
-              <div className="grid grid-cols-3 gap-4 mb-6">
-                {/* Income */}
-                <div className="bg-gray-100 border border-gray-200 rounded-lg p-4 flex flex-col items-center">
-                  <span className="text-xs font-medium text-gray-700 mb-1 uppercase">
-                    Income
-                  </span>
-                  <span className="text-2xl font-bold text-gray-800">
-                    ₹{dailyData.totalIncome?.toLocaleString() || 0}
-                  </span>
-                </div>
-
-                {/* Expense */}
-                <div className="bg-gray-100 border border-gray-200 rounded-lg p-4 flex flex-col items-center">
-                  <span className="text-xs font-medium text-gray-700 mb-1 uppercase">
-                    Expense
-                  </span>
-                  <span className="text-2xl font-bold text-gray-800">
-                    ₹{dailyData.totalExpense?.toLocaleString() || 0}
-                  </span>
-                </div>
-
-                {/* Net Balance */}
-                <div className="bg-gray-100 border border-gray-200 rounded-lg p-4 flex flex-col items-center">
-                  <span className="text-xs font-medium text-gray-700 mb-1 uppercase">
-                    Net Balance
-                  </span>
-                  <span
-                    className={`text-2xl font-bold ${
-                      (dailyData.totalIncome || 0) -
-                        (dailyData.totalExpense || 0) >=
-                      0
-                        ? "text-green-700"
-                        : "text-red-700"
-                    }`}
-                  >
-                    ₹
-                    {(
-                      (dailyData.totalIncome || 0) -
-                      (dailyData.totalExpense || 0)
-                    ).toLocaleString()}
-                  </span>
-                </div>
-              </div>
-
-              {/* Expense Details Section */}
-              <div className="mb-6">
-                <h4 className="text-lg font-semibold text-gray-800 mb-3 flex items-center">
-                  <div className="w-3 h-3 bg-gray-800 rounded-full mr-2"></div>
-                  Expense Details
-                </h4>
-                {dailyData.expense?.length > 0 ? (
-                  <ul className="divide-y divide-gray-200">
-                    {dailyData.expense.map((entry, idx) => (
-                      <li
-                        key={idx}
-                        className="py-3 flex justify-between items-center"
-                      >
-                        <span className="text-gray-700">{entry.remark}</span>
-                        <span className="text-gray-800 font-semibold">
-                          ₹{entry.amount.toLocaleString()}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-gray-500 italic">
-                    No expenses recorded
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Modal Footer */}
-            <div className="px-6 py-4 bg-gray-100 border-t border-gray-200">
-              <button
-                onClick={() => setShowDayPopup(false)}
-                className="w-full bg-gray-800 hover:bg-gray-700 text-gray-50 py-2 rounded-md font-semibold transition duration-150 focus:outline-none focus:ring-2 focus:ring-gray-600 focus:ring-offset-2"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      ) : null}
     </div>
   );
 }

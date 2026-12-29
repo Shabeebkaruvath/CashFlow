@@ -1,4 +1,251 @@
 @import "tailwindcss";
- 
-/* index.css */
- 
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* Material 3 Light Theme — Seed #0B57D0 */
+  --md-primary: #0b57d0;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #d3e3fd;
+  --md-on-primary-container: #041e49;
+
+  --md-secondary: #4a6267;
+  --md-on-secondary: #ffffff;
+  --md-secondary-container: #c2e7ff;
+  --md-on-secondary-container: #001d35;
+
+  /* Semantic Income (M3 Tertiary Emerald) */
+  --md-income: #146c2e;
+  --md-on-income: #ffffff;
+  --md-income-container: #c4eed0;
+  --md-on-income-container: #072711;
+
+  /* Semantic Expense / Danger (M3 Error) */
+  --md-expense: #b3261e;
+  --md-on-expense: #ffffff;
+  --md-expense-container: #f9dedc;
+  --md-on-expense-container: #410e0b;
+
+  /* Warning / Offline */
+  --md-warning: #8f4e00;
+  --md-warning-container: #ffdcc2;
+  --md-on-warning-container: #2e1500;
+
+  /* M3 Surfaces */
+  --md-surface: #f8fafd;
+  --md-surface-dim: #d8dbe0;
+  --md-surface-container-lowest: #ffffff;
+  --md-surface-container-low: #f0f4f9;
+  --md-surface-container: #e9eef6;
+  --md-surface-container-high: #e1e6ee;
+  --md-surface-container-highest: #d9dee6;
+
+  --md-on-surface: #1b1f26;
+  --md-on-surface-variant: #44474e;
+  --md-outline: #74777f;
+  --md-outline-variant: #c4c7d0;
+
+  --md-inverse-surface: #2f333a;
+  --md-inverse-on-surface: #f0f2f7;
+  --md-inverse-primary: #a8c7fa;
+
+  --md-scrim: rgba(15, 23, 42, 0.45);
+}
+
+.dark {
+  /* Material 3 Dark Theme */
+  --md-primary: #a8c7fa;
+  --md-on-primary: #062e6f;
+  --md-primary-container: #0842a0;
+  --md-on-primary-container: #d3e3fd;
+
+  --md-secondary: #b1cbd0;
+  --md-on-secondary: #1c3438;
+  --md-secondary-container: #004a77;
+  --md-on-secondary-container: #c2e7ff;
+
+  /* Semantic Income (Dark) */
+  --md-income: #6dd58c;
+  --md-on-income: #0a3818;
+  --md-income-container: #0f5223;
+  --md-on-income-container: #c4eed0;
+
+  /* Semantic Expense / Danger (Dark) */
+  --md-expense: #f2b8b5;
+  --md-on-expense: #601410;
+  --md-expense-container: #8c1d18;
+  --md-on-expense-container: #f9dedc;
+
+  /* Warning / Offline (Dark) */
+  --md-warning: #ffb77c;
+  --md-warning-container: #6d3a00;
+  --md-on-warning-container: #ffdcc2;
+
+  /* M3 Surfaces (Dark) */
+  --md-surface: #111318;
+  --md-surface-dim: #0c0e13;
+  --md-surface-container-lowest: #0c0e13;
+  --md-surface-container-low: #181c22;
+  --md-surface-container: #1d2027;
+  --md-surface-container-high: #272b33;
+  --md-surface-container-highest: #32363f;
+
+  --md-on-surface: #e2e6ee;
+  --md-on-surface-variant: #c4c7d0;
+  --md-outline: #8e9099;
+  --md-outline-variant: #44474f;
+
+  --md-inverse-surface: #e2e6ee;
+  --md-inverse-on-surface: #1f2228;
+  --md-inverse-primary: #0b57d0;
+
+  --md-scrim: rgba(0, 0, 0, 0.65);
+}
+
+@theme inline {
+  --color-md-primary: var(--md-primary);
+  --color-md-on-primary: var(--md-on-primary);
+  --color-md-primary-container: var(--md-primary-container);
+  --color-md-on-primary-container: var(--md-on-primary-container);
+  --color-md-secondary: var(--md-secondary);
+  --color-md-on-secondary: var(--md-on-secondary);
+  --color-md-secondary-container: var(--md-secondary-container);
+  --color-md-on-secondary-container: var(--md-on-secondary-container);
+  --color-md-income: var(--md-income);
+  --color-md-on-income: var(--md-on-income);
+  --color-md-income-container: var(--md-income-container);
+  --color-md-on-income-container: var(--md-on-income-container);
+  --color-md-expense: var(--md-expense);
+  --color-md-on-expense: var(--md-on-expense);
+  --color-md-expense-container: var(--md-expense-container);
+  --color-md-on-expense-container: var(--md-on-expense-container);
+  --color-md-warning: var(--md-warning);
+  --color-md-warning-container: var(--md-warning-container);
+  --color-md-on-warning-container: var(--md-on-warning-container);
+  --color-md-surface: var(--md-surface);
+  --color-md-surface-lowest: var(--md-surface-container-lowest);
+  --color-md-surface-low: var(--md-surface-container-low);
+  --color-md-surface-container: var(--md-surface-container);
+  --color-md-surface-high: var(--md-surface-container-high);
+  --color-md-surface-highest: var(--md-surface-container-highest);
+  --color-md-on-surface: var(--md-on-surface);
+  --color-md-on-surface-variant: var(--md-on-surface-variant);
+  --color-md-outline: var(--md-outline);
+  --color-md-outline-variant: var(--md-outline-variant);
+  --color-md-inverse-surface: var(--md-inverse-surface);
+  --color-md-inverse-on-surface: var(--md-inverse-on-surface);
+  --color-md-inverse-primary: var(--md-inverse-primary);
+  --font-sans: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  html {
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    transition: background-color 220ms ease, color 220ms ease;
+    overscroll-behavior-y: contain;
+  }
+
+  button,
+  a {
+    cursor: pointer;
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* M3 Elevation Levels */
+.m3-elev-1 {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 1px 3px 1px rgba(0, 0, 0, 0.04);
+}
+.m3-elev-2 {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 2px 6px 2px rgba(0, 0, 0, 0.05);
+}
+.m3-elev-3 {
+  box-shadow: 0 4px 8px 3px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.dark .m3-elev-1 {
+  box-shadow: 0 1px 3px 1px rgba(0, 0, 0, 0.25), 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.dark .m3-elev-2 {
+  box-shadow: 0 2px 6px 2px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+.dark .m3-elev-3 {
+  box-shadow: 0 4px 12px 3px rgba(0, 0, 0, 0.38), 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+/* Safe area utilities for installed PWAs */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* Smooth M3 animations */
+@keyframes m3-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes m3-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes m3-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-m3-fade-up {
+  animation: m3-fade-up 240ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.animate-m3-scale-in {
+  animation: m3-scale-in 200ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.animate-m3-slide-up {
+  animation: m3-slide-up 260ms cubic-bezier(0.05, 0.7, 0.1, 1) both;
+}

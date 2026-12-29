@@ -1,668 +1,447 @@
-import React, { useState, useEffect } from "react";
-import { auth, db } from "../../firebase/firebase";
-import { doc, getDoc, setDoc, updateDoc, arrayUnion } from "firebase/firestore";
+import { useCallback, useEffect, useState } from "react";
+import { doc, getDoc } from "firebase/firestore";
 import {
-  X,
-  ArrowLeft,
-  Calendar,
-  CheckCircle,
-  Clock,
+  Loader2,
+  Pencil,
+  Plus,
   Save,
-  PlusCircle,
-  Folder,
-  ArrowUp,
-  ArrowDown,
   Trash2,
-  Edit,
-  ChevronDown,
+  TrendingDown,
+  TrendingUp,
 } from "lucide-react";
+import { auth, db } from "../../firebase/firebase";
 import {
-  getIncomeCategories,
-  getExpenseCategories,
-  ensureCategoryExists,
-  deleteIncome,
+  addExpense,
+  addIncome,
   deleteExpense,
-  updateIncome,
+  deleteIncome,
+  formatCurrency,
+  formatDisplayDate,
+  getExpenseCategories,
+  getIncomeCategories,
+  getTodayDate,
   updateExpense,
+  updateIncome,
 } from "../../utils/firestoreHelpers";
-import { useNavigate } from "react-router-dom";
+import SettingsPageHeader from "../../components/ui/SettingsPageHeader";
+import M3Dialog from "../../components/ui/M3Dialog";
+import { useSnackbar } from "../../components/ui/M3Snackbar";
 
 export default function HistoricalData() {
+  const todayStr = getTodayDate();
+  const { showSnackbar } = useSnackbar();
+
+  const [selectedDate, setSelectedDate] = useState(todayStr);
   const [entryType, setEntryType] = useState("income");
   const [incomeCategories, setIncomeCategories] = useState([]);
   const [expenseCategories, setExpenseCategories] = useState([]);
+  const [entries, setEntries] = useState([]);
+  const [loadingEntries, setLoadingEntries] = useState(false);
+
   const [selectedCategory, setSelectedCategory] = useState("");
-  const [selectedDate, setSelectedDate] = useState("");
+  const [customCategory, setCustomCategory] = useState("");
   const [amount, setAmount] = useState("");
   const [remark, setRemark] = useState("");
-  const [showForm, setShowForm] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [success, setSuccess] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
-  const [entries, setEntries] = useState([]);
-  const [showEntries, setShowEntries] = useState(false);
   const [editingEntry, setEditingEntry] = useState(null);
-  const [isEditing, setIsEditing] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
-  const navigate = useNavigate();
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [saving, setSaving] = useState(false);
 
-  const today = new Date();
-  const formattedToday = `${today.getFullYear()}-${String(
-    today.getMonth() + 1
-  ).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const isIncome = entryType === "income";
+  const activeCategories = isIncome ? incomeCategories : expenseCategories;
 
-  useEffect(() => {
-    setSelectedDate(formattedToday);
-  }, [formattedToday]);
-
-  useEffect(() => {
-    const fetchCategories = async () => {
-      setLoading(true);
-      try {
-        const incomes = await getIncomeCategories();
-        const expenses = await getExpenseCategories();
-
-        setIncomeCategories(incomes);
-        setExpenseCategories(expenses);
-      } catch (error) {
-        console.error("Error fetching categories:", error);
-        setErrorMessage("Failed to load categories. Please try again.");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchCategories();
+  const loadCategories = useCallback(async () => {
+    try {
+      const [inc, exp] = await Promise.all([
+        getIncomeCategories(),
+        getExpenseCategories(),
+      ]);
+      setIncomeCategories(inc);
+      setExpenseCategories(exp);
+    } catch (error) {
+      console.error("Failed to load categories:", error);
+    }
   }, []);
 
-  useEffect(() => {
-    if (selectedDate) {
-      fetchEntriesForDate();
-    }
-  }, [selectedDate, entryType]);
-
-  const fetchEntriesForDate = async () => {
-    setLoading(true);
+  const loadEntriesForDate = useCallback(async () => {
+    const user = auth.currentUser;
+    if (!user || !selectedDate) return;
+    setLoadingEntries(true);
     try {
-      const user = auth.currentUser;
-      if (!user) return;
-
-      const recordRef = doc(db, "users", user.uid, "records", selectedDate);
-      const docSnap = await getDoc(recordRef);
-
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        const entriesArray =
-          entryType === "income" ? data.income || [] : data.expense || [];
-        setEntries(entriesArray);
+      const snap = await getDoc(
+        doc(db, "users", user.uid, "records", selectedDate)
+      );
+      if (snap.exists()) {
+        const list = snap.data()[entryType] || [];
+        setEntries(list.map((e) => ({ ...e, amount: Number(e.amount) || 0 })));
       } else {
         setEntries([]);
       }
     } catch (error) {
-      console.error("Error fetching entries:", error);
+      console.error("Failed to load entries:", error);
+      showSnackbar("Failed to load entries for date", "error");
     } finally {
-      setLoading(false);
+      setLoadingEntries(false);
     }
-  };
+  }, [entryType, selectedDate, showSnackbar]);
 
-  const handleCategorySelect = (category) => {
-    setSelectedCategory(category);
-    setShowForm(true);
-    setIsEditing(false);
-    setEditingEntry(null);
+  useEffect(() => {
+    loadCategories();
+  }, [loadCategories]);
+
+  useEffect(() => {
+    loadEntriesForDate();
+  }, [loadEntriesForDate]);
+
+  const resetForm = () => {
+    setSelectedCategory("");
+    setCustomCategory("");
     setAmount("");
     setRemark("");
-    setErrorMessage("");
-  };
-
-  const switchEntryType = (type) => {
-    setEntryType(type);
-    setSelectedCategory("");
-    setShowForm(false);
     setEditingEntry(null);
-    setIsEditing(false);
-    setErrorMessage("");
   };
 
-  const addIncome = async (amount, category, remark) => {
-    const user = auth.currentUser;
-    if (!user) {
-      throw new Error("User not authenticated");
-    }
+  const resolvedCategory = (customCategory.trim() || selectedCategory).trim();
 
+  const handleSave = async (e) => {
+    e.preventDefault();
     const numericAmount = parseFloat(amount);
-    if (isNaN(numericAmount)) {
-      throw new Error("Invalid amount provided");
+    if (!selectedDate) {
+      showSnackbar("Select a date first", "error");
+      return;
     }
-
-    const now = new Date();
-    const entryData = {
-      category,
-      amount: numericAmount,
-      remark: remark || "",
-      timestamp: now.getTime(),
-    };
-
-    try {
-      await ensureCategoryExists("income", category);
-      const recordRef = doc(db, "users", user.uid, "records", selectedDate);
-      const docSnap = await getDoc(recordRef);
-
-      if (docSnap.exists()) {
-        const existingData = docSnap.data();
-        const currentTotalIncome = parseFloat(existingData.totalIncome) || 0;
-
-        await updateDoc(recordRef, {
-          income: arrayUnion(entryData),
-          totalIncome: currentTotalIncome + numericAmount,
-        });
-      } else {
-        await setDoc(recordRef, {
-          income: [entryData],
-          expense: [],
-          totalIncome: numericAmount,
-          totalExpense: 0,
-        });
-      }
-
-      await fetchEntriesForDate();
-      return true;
-    } catch (error) {
-      console.error("Error adding income:", error);
-      throw error;
+    if (!resolvedCategory) {
+      showSnackbar("Select or enter a category", "error");
+      return;
     }
-  };
-
-  const addExpense = async (amount, category, remark) => {
-    const user = auth.currentUser;
-    if (!user) {
-      throw new Error("User not authenticated");
-    }
-
-    const numericAmount = parseFloat(amount);
-    if (isNaN(numericAmount)) {
-      throw new Error("Invalid amount provided");
-    }
-
-    const now = new Date();
-    const entryData = {
-      category,
-      amount: numericAmount,
-      remark: remark || "",
-      timestamp: now.getTime(),
-    };
-
-    try {
-      await ensureCategoryExists("expense", category);
-      const recordRef = doc(db, "users", user.uid, "records", selectedDate);
-      const docSnap = await getDoc(recordRef);
-
-      if (docSnap.exists()) {
-        const existingData = docSnap.data();
-        const currentTotalExpense = parseFloat(existingData.totalExpense) || 0;
-
-        await updateDoc(recordRef, {
-          expense: arrayUnion(entryData),
-          totalExpense: currentTotalExpense + numericAmount,
-        });
-      } else {
-        await setDoc(recordRef, {
-          income: [],
-          expense: [entryData],
-          totalIncome: 0,
-          totalExpense: numericAmount,
-        });
-      }
-
-      await fetchEntriesForDate();
-      return true;
-    } catch (error) {
-      console.error("Error adding expense:", error);
-      throw error;
-    }
-  };
-
-  const saveHistoricalData = async () => {
-    if (
-      !selectedDate ||
-      !selectedCategory ||
-      !amount ||
-      isNaN(parseFloat(amount))
-    ) {
-      setErrorMessage("Please fill in all required fields.");
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      showSnackbar("Enter a valid positive amount", "error");
       return;
     }
 
     setSaving(true);
-    setErrorMessage("");
-
     try {
-      if (isEditing && editingEntry) {
-        // Handle editing
-        const updatedData = {
-          amount: parseFloat(amount),
-          category: selectedCategory,
-          remark: remark || "",
+      if (editingEntry) {
+        const payload = {
+          amount: numericAmount,
+          category: resolvedCategory,
+          remark: remark.trim(),
         };
-
-        if (entryType === "income") {
-          await updateIncome(editingEntry, updatedData);
-        } else {
-          await updateExpense(editingEntry, updatedData);
-        }
+        const ok = isIncome
+          ? await updateIncome(editingEntry, payload, selectedDate)
+          : await updateExpense(editingEntry, payload, selectedDate);
+        if (!ok) throw new Error("Could not find entry to update");
+        showSnackbar("Entry updated", "success");
       } else {
-        // Handle adding new entry
-        if (entryType === "income") {
-          await addIncome(amount, selectedCategory, remark);
+        if (isIncome) {
+          await addIncome(numericAmount, resolvedCategory, remark, selectedDate);
         } else {
-          await addExpense(amount, selectedCategory, remark);
+          await addExpense(numericAmount, resolvedCategory, remark, selectedDate);
         }
+        showSnackbar("Entry added to " + formatDisplayDate(selectedDate, { day: "numeric", month: "short" }), "success");
       }
-
-      setSuccess(true);
-      setAmount("");
-      setRemark("");
-      setIsEditing(false);
-      setEditingEntry(null);
-      await fetchEntriesForDate();
-
-      setTimeout(() => {
-        setSuccess(false);
-      }, 3000);
+      resetForm();
+      await Promise.all([loadEntriesForDate(), loadCategories()]);
     } catch (error) {
-      console.error("Error saving historical data:", error);
-      setErrorMessage("Failed to save data. Please try again.");
+      showSnackbar(error.message || "Failed to save entry", "error");
     } finally {
       setSaving(false);
     }
   };
 
-  const handleEditEntry = (entry) => {
-    setIsEditing(true);
-    setEditingEntry(entry);
-    setSelectedCategory(entry.category);
-    setAmount(entry.amount.toString());
-    setRemark(entry.remark || "");
-    setShowForm(true);
-    setErrorMessage("");
-  };
-
-  const handleDeleteEntry = async (entry) => {
-    setIsDeleting(true);
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setSaving(true);
     try {
-      let success;
-      if (entryType === "income") {
-        success = await deleteIncome(entry);
-      } else {
-        success = await deleteExpense(entry);
-      }
-
-      if (success) {
-        await fetchEntriesForDate();
-        setSuccess(true);
-        setTimeout(() => {
-          setSuccess(false);
-        }, 3000);
-      } else {
-        setErrorMessage("Failed to delete entry. Please try again.");
-      }
+      const ok = isIncome
+        ? await deleteIncome(deleteTarget, selectedDate)
+        : await deleteExpense(deleteTarget, selectedDate);
+      if (!ok) throw new Error("Could not find entry to delete");
+      setDeleteTarget(null);
+      showSnackbar("Entry deleted", "success");
+      await loadEntriesForDate();
     } catch (error) {
-      console.error("Error deleting entry:", error);
-      setErrorMessage("Failed to delete entry. Please try again.");
+      showSnackbar(error.message || "Failed to delete entry", "error");
     } finally {
-      setIsDeleting(false);
+      setSaving(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      {/* App Bar */}
-      <header className="bg-white shadow-sm sticky top-0 z-20 px-4 sm:px-6">
-        <div className="max-w-5xl mx-auto">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center">
-              <button
-                onClick={() => navigate("/settings")}
-                className="p-2 rounded-full hover:bg-gray-100 flex items-center"
-                aria-label="Back"
-              >
-                <ArrowLeft size={20} className="text-gray-600" />
-              </button>
-              <h1 className="text-xl font-medium ml-3 text-gray-800 flex items-center gap-2">
-                <Clock size={20} className="text-blue-600" />
-                Historical Data Entry
-              </h1>
-            </div>
-          </div>
-        </div>
-      </header>
+    <div className="max-w-3xl mx-auto space-y-6 animate-m3-fade-up">
+      <SettingsPageHeader
+        title="Historical Data"
+        subtitle="Add, edit, or delete entries for any past date"
+      />
 
-      <main className="flex-1 max-w-3xl mx-auto w-full px-4 py-6">
-        {/* Date Selector Card */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 mb-6 overflow-hidden">
-          <div className="p-5">
-            <h2 className="text-lg font-medium text-gray-800 mb-4 flex items-center gap-2">
-              <Calendar size={18} className="text-blue-600" />
-              Select Date
-            </h2>
-            <div className="flex items-center">
+      {/* Date & Type Card */}
+      <section className="rounded-[24px] bg-md-surface-lowest border border-md-outline-variant/40 p-5 m3-elev-1 space-y-4">
+        <div>
+          <label className="block text-xs font-medium text-md-on-surface-variant mb-1.5">
+            Select Date
+          </label>
+          <input
+            type="date"
+            max={todayStr}
+            value={selectedDate}
+            onChange={(e) => {
+              setSelectedDate(e.target.value);
+              resetForm();
+            }}
+            className="w-full rounded-[14px] border border-md-outline-variant bg-md-surface-low px-4 py-2.5 text-sm font-medium text-md-on-surface outline-none focus:border-md-primary focus:ring-2 focus:ring-md-primary/20 transition"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 rounded-full border border-md-outline-variant p-1 bg-md-surface-low">
+          <button
+            type="button"
+            onClick={() => {
+              setEntryType("income");
+              resetForm();
+            }}
+            className={`flex items-center justify-center gap-2 py-2 rounded-full text-sm font-semibold transition ${
+              isIncome
+                ? "bg-md-income-container text-md-on-income-container"
+                : "text-md-on-surface-variant hover:text-md-on-surface"
+            }`}
+          >
+            <TrendingUp size={16} />
+            Income
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEntryType("expense");
+              resetForm();
+            }}
+            className={`flex items-center justify-center gap-2 py-2 rounded-full text-sm font-semibold transition ${
+              !isIncome
+                ? "bg-md-expense-container text-md-on-expense-container"
+                : "text-md-on-surface-variant hover:text-md-on-surface"
+            }`}
+          >
+            <TrendingDown size={16} />
+            Expense
+          </button>
+        </div>
+      </section>
+
+      {/* Add / Edit Entry Form */}
+      <section className="rounded-[24px] bg-md-surface-lowest border border-md-outline-variant/40 p-5 m3-elev-1">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-base font-bold text-md-on-surface flex items-center gap-2">
+            {editingEntry ? <Pencil size={17} /> : <Plus size={18} />}
+            {editingEntry
+              ? `Edit ${isIncome ? "Income" : "Expense"}`
+              : `Add ${isIncome ? "Income" : "Expense"}`}
+          </h2>
+          {editingEntry && (
+            <button
+              onClick={resetForm}
+              className="text-xs font-semibold text-md-primary hover:underline"
+            >
+              Cancel edit
+            </button>
+          )}
+        </div>
+
+        <form onSubmit={handleSave} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-md-on-surface-variant mb-1.5">
+              Category
+            </label>
+            {activeCategories.length > 0 && (
+              <div className="flex flex-wrap gap-2 mb-2.5">
+                {activeCategories.map((cat) => {
+                  const selected =
+                    selectedCategory === cat && !customCategory.trim();
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory(cat);
+                        setCustomCategory("");
+                      }}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition ${
+                        selected
+                          ? isIncome
+                            ? "bg-md-income-container border-md-income/40 text-md-on-income-container"
+                            : "bg-md-expense-container border-md-expense/40 text-md-on-expense-container"
+                          : "border-md-outline-variant text-md-on-surface-variant hover:bg-md-surface-container"
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <input
+              type="text"
+              placeholder="Or type a category name..."
+              value={customCategory}
+              onChange={(e) => {
+                setCustomCategory(e.target.value);
+                if (e.target.value.trim()) setSelectedCategory("");
+              }}
+              className="w-full rounded-[14px] border border-md-outline-variant bg-md-surface-low px-4 py-2.5 text-sm text-md-on-surface outline-none focus:border-md-primary focus:ring-2 focus:ring-md-primary/20 transition"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-md-on-surface-variant mb-1.5">
+                Amount (₹)
+              </label>
               <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => {
-                  setSelectedDate(e.target.value);
-                  setShowForm(false);
-                  setEditingEntry(null);
-                  setIsEditing(false);
-                }}
-                className="flex-1 p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                max={formattedToday}
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0.01"
+                placeholder="0.00"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="w-full rounded-[14px] border border-md-outline-variant bg-md-surface-low px-4 py-2.5 text-sm font-semibold tabular-nums text-md-on-surface outline-none focus:border-md-primary focus:ring-2 focus:ring-md-primary/20 transition"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-md-on-surface-variant mb-1.5">
+                Remark (optional)
+              </label>
+              <input
+                type="text"
+                placeholder="Description"
+                value={remark}
+                onChange={(e) => setRemark(e.target.value)}
+                className="w-full rounded-[14px] border border-md-outline-variant bg-md-surface-low px-4 py-2.5 text-sm text-md-on-surface outline-none focus:border-md-primary focus:ring-2 focus:ring-md-primary/20 transition"
               />
             </div>
           </div>
-        </div>
 
-        {/* Material Card - Entry Type Selection */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 mb-6 overflow-hidden">
-          {/* Tabs */}
-          <div className="border-b border-gray-100">
-            <div className="flex justify-around">
-              <button
-                onClick={() => switchEntryType("income")}
-                className={`flex-1 py-4 px-4 text-center font-medium transition-colors relative ${
-                  entryType === "income"
-                    ? "text-blue-600"
-                    : "text-gray-600 hover:text-gray-800"
-                }`}
-              >
-                <div className="flex items-center justify-center gap-2">
-                  <ArrowUp
-                    size={16}
-                    className={
-                      entryType === "income" ? "text-blue-600" : "text-gray-600"
-                    }
-                  />
-                  INCOME
-                </div>
-                {entryType === "income" && (
-                  <div className="absolute bottom-0 left-4 right-4 h-0.5 bg-blue-600 rounded-full"></div>
-                )}
-              </button>
-              <button
-                onClick={() => switchEntryType("expense")}
-                className={`flex-1 py-4 px-4 text-center font-medium transition-colors relative ${
-                  entryType === "expense"
-                    ? "text-blue-600"
-                    : "text-gray-600 hover:text-gray-800"
-                }`}
-              >
-                <div className="flex items-center justify-center gap-2">
-                  <ArrowDown
-                    size={16}
-                    className={
-                      entryType === "expense"
-                        ? "text-blue-600"
-                        : "text-gray-600"
-                    }
-                  />
-                  EXPENSE
-                </div>
-                {entryType === "expense" && (
-                  <div className="absolute bottom-0 left-4 right-4 h-0.5 bg-blue-600 rounded-full"></div>
-                )}
-              </button>
-            </div>
-          </div>
-
-          {/* Existing entries for the selected date */}
-          <div className="p-5">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-sm font-medium text-gray-500">
-                EXISTING {entryType.toUpperCase()} ENTRIES
-              </h3>
-              <button
-                onClick={() => setShowEntries(!showEntries)}
-                className="flex items-center gap-1 text-sm text-blue-600"
-              >
-                {showEntries ? "Hide" : "Show"}
-                <ChevronDown
-                  size={16}
-                  className={`transition-transform ${
-                    showEntries ? "rotate-180" : ""
-                  }`}
-                />
-              </button>
-            </div>
-
-            {showEntries && (
-              <div className="mb-6">
-                {loading ? (
-                  <div className="flex justify-center items-center py-4">
-                    <div className="w-6 h-6 border-2 border-blue-200 border-t-blue-600 rounded-full animate-spin" />
-                  </div>
-                ) : entries.length > 0 ? (
-                  <div className="space-y-3">
-                    {entries.map((entry, index) => (
-                      <div
-                        key={index}
-                        className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200"
-                      >
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2">
-                            <div className="font-medium text-gray-800">
-                              ₹{entry.amount.toFixed(2)}
-                            </div>
-                            <div className="bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded">
-                              {entry.category}
-                            </div>
-                          </div>
-                          {entry.remark && (
-                            <div className="text-sm text-gray-500 mt-1">
-                              {entry.remark}
-                            </div>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => handleEditEntry(entry)}
-                            className="p-1.5 text-blue-600 hover:bg-blue-50 rounded"
-                            title="Edit"
-                          >
-                            <Edit size={16} />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteEntry(entry)}
-                            className="p-1.5 text-red-600 hover:bg-red-50 rounded"
-                            title="Delete"
-                            disabled={isDeleting}
-                          >
-                            {isDeleting ? (
-                              <div className="w-4 h-4 border-2 border-red-200 border-t-red-600 rounded-full animate-spin" />
-                            ) : (
-                              <Trash2 size={16} />
-                            )}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-4 text-gray-500">
-                    No {entryType} entries for this date.
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Categories */}
-          <div className="p-5 border-t border-gray-100">
-            <h3 className="text-sm font-medium text-gray-500 mb-4">
-              SELECT CATEGORY TO ADD NEW ENTRY
-            </h3>
-
-            {loading ? (
-              <div className="flex justify-center items-center py-8">
-                <div className="w-6 h-6 border-2 border-blue-200 border-t-blue-600 rounded-full animate-spin" />
-              </div>
+          <button
+            type="submit"
+            disabled={saving}
+            className={`w-full h-11 rounded-full text-sm font-semibold transition flex items-center justify-center gap-2 disabled:opacity-60 ${
+              isIncome
+                ? "bg-md-income text-md-on-income hover:opacity-90"
+                : "bg-md-expense text-md-on-expense hover:opacity-90"
+            }`}
+          >
+            {saving ? (
+              <Loader2 size={16} className="animate-spin" />
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {(entryType === "income"
-                  ? incomeCategories
-                  : expenseCategories
-                ).map((category) => (
-                  <button
-                    key={category}
-                    onClick={() => handleCategorySelect(category)}
-                    className={`flex flex-col items-center justify-center px-3 py-4 rounded-lg border transition-all ${
-                      selectedCategory === category && !isEditing
-                        ? "bg-blue-50 border-blue-200 shadow-sm"
-                        : "border-gray-200 hover:border-blue-200 hover:bg-gray-50"
-                    }`}
-                  >
-                    <div
-                      className={`p-2 rounded-full mb-2 ${
-                        selectedCategory === category && !isEditing
-                          ? "bg-blue-100"
-                          : "bg-gray-100"
+              <Save size={16} />
+            )}
+            {editingEntry ? "Update Entry" : "Save Entry"}
+          </button>
+        </form>
+      </section>
+
+      {/* Existing Entries for Selected Date */}
+      <section className="rounded-[24px] bg-md-surface-lowest border border-md-outline-variant/40 p-5 m3-elev-1">
+        <h2 className="text-sm font-bold text-md-on-surface mb-3">
+          {isIncome ? "Income" : "Expense"} entries on{" "}
+          {formatDisplayDate(selectedDate, { day: "numeric", month: "short", year: "numeric" })}
+        </h2>
+
+        {loadingEntries ? (
+          <div className="flex justify-center py-6">
+            <Loader2 size={22} className="animate-spin text-md-primary" />
+          </div>
+        ) : entries.length === 0 ? (
+          <p className="text-xs italic text-md-on-surface-variant py-4 text-center">
+            No {entryType} entries recorded for this date.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {entries.map((entry, idx) => (
+              <li
+                key={`${entry.timestamp}-${idx}`}
+                className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-md-surface-low"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span
+                      className={`text-sm font-bold tabular-nums ${
+                        isIncome ? "text-md-income" : "text-md-expense"
                       }`}
                     >
-                      <Folder
-                        size={18}
-                        className={
-                          selectedCategory === category && !isEditing
-                            ? "text-blue-600"
-                            : "text-gray-600"
-                        }
-                      />
-                    </div>
-                    <span className="text-sm font-medium text-gray-800 text-center">
-                      {category}
+                      {formatCurrency(entry.amount)}
                     </span>
-                    {selectedCategory === category && !isEditing && (
-                      <CheckCircle
-                        size={16}
-                        className="text-blue-600 absolute top-2 right-2"
-                      />
-                    )}
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-md-surface-container text-md-on-surface-variant">
+                      {entry.category}
+                    </span>
+                  </div>
+                  {entry.remark && (
+                    <p className="text-xs text-md-on-surface-variant mt-0.5 truncate">
+                      {entry.remark}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={() => {
+                      setEditingEntry(entry);
+                      setSelectedCategory(entry.category);
+                      setCustomCategory("");
+                      setAmount(String(entry.amount));
+                      setRemark(entry.remark || "");
+                    }}
+                    aria-label="Edit entry"
+                    className="p-2 rounded-full text-md-primary hover:bg-md-primary-container/50 transition"
+                  >
+                    <Pencil size={15} />
                   </button>
-                ))}
-
-                {(entryType === "income" ? incomeCategories : expenseCategories)
-                  .length === 0 && (
-                  <div className="col-span-full py-8 text-center text-gray-500">
-                    No {entryType} categories yet. Add some in Settings.
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Input Form */}
-        {showForm && (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 mb-20 overflow-hidden">
-            <div className="p-5">
-              <h2 className="text-lg font-medium text-gray-800 mb-5 flex items-center gap-2">
-                {isEditing ? (
-                  <>
-                    <Edit size={18} className="text-blue-600" />
-                    Edit {entryType === "income" ? "Income" : "Expense"}:{" "}
-                    {selectedCategory}
-                  </>
-                ) : (
-                  <>
-                    <PlusCircle size={18} className="text-blue-600" />
-                    Add {entryType === "income" ? "Income" : "Expense"}:{" "}
-                    {selectedCategory}
-                  </>
-                )}
-              </h2>
-
-              <div className="space-y-5">
-                <div>
-                  <label
-                    htmlFor="amount"
-                    className="block text-sm font-medium text-gray-700 mb-2"
+                  <button
+                    onClick={() => setDeleteTarget(entry)}
+                    aria-label="Delete entry"
+                    className="p-2 rounded-full text-md-expense hover:bg-md-expense-container/50 transition"
                   >
-                    Amount (₹) *
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                      <span className="text-gray-500">₹</span>
-                    </div>
-                    <input
-                      id="amount"
-                      type="number"
-                      value={amount}
-                      onChange={(e) => setAmount(e.target.value)}
-                      placeholder="0.00"
-                      className="block w-full pl-8 pr-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    />
-                  </div>
+                    <Trash2 size={15} />
+                  </button>
                 </div>
-
-                <div>
-                  <label
-                    htmlFor="remark"
-                    className="block text-sm font-medium text-gray-700 mb-2"
-                  >
-                    Description (optional)
-                  </label>
-                  <input
-                    id="remark"
-                    type="text"
-                    value={remark}
-                    onChange={(e) => setRemark(e.target.value)}
-                    placeholder="Add a description"
-                    className="block w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  />
-                </div>
-              </div>
-
-              {errorMessage && (
-                <div className="mt-4 bg-red-50 p-3 rounded-lg flex items-center gap-2 text-red-700">
-                  <X size={16} className="text-red-500" />
-                  <span className="text-sm">{errorMessage}</span>
-                </div>
-              )}
-            </div>
-
-            <div className="px-5 py-4 bg-gray-50 border-t border-gray-100">
-              <button
-                onClick={saveHistoricalData}
-                disabled={saving || !amount || isNaN(parseFloat(amount))}
-                className={`w-full flex items-center justify-center gap-2 rounded-lg py-3 font-medium transition ${
-                  saving || !amount || isNaN(parseFloat(amount))
-                    ? "bg-gray-200 text-gray-500 cursor-not-allowed"
-                    : "bg-blue-600 hover:bg-blue-700 text-white"
-                }`}
-              >
-                {saving ? (
-                  <>
-                    <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    Saving...
-                  </>
-                ) : (
-                  <>
-                    <Save size={18} />
-                    {isEditing ? "Update" : "Save"}{" "}
-                    {entryType === "income" ? "Income" : "Expense"}
-                  </>
-                )}
-              </button>
-
-              {success && (
-                <div className="mt-4 flex items-center justify-center gap-2 text-green-600 py-3 px-3 bg-green-50 rounded-lg border border-green-100">
-                  <CheckCircle size={18} />
-                  <span>Successfully {isEditing ? "updated" : "saved"}!</span>
-                </div>
-              )}
-            </div>
-          </div>
+              </li>
+            ))}
+          </ul>
         )}
-      </main>
+      </section>
+
+      <M3Dialog
+        open={Boolean(deleteTarget)}
+        onClose={() => !saving && setDeleteTarget(null)}
+        title="Delete Historical Entry?"
+        icon={Trash2}
+        iconTone="expense"
+        maxWidth="max-w-sm"
+        actions={
+          <>
+            <button
+              onClick={() => setDeleteTarget(null)}
+              disabled={saving}
+              className="px-5 py-2.5 rounded-full text-sm font-medium text-md-primary hover:bg-md-primary-container/50 transition"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleConfirmDelete}
+              disabled={saving}
+              className="px-6 py-2.5 rounded-full text-sm font-semibold bg-md-expense text-md-on-expense hover:opacity-90 transition flex items-center gap-2 disabled:opacity-60"
+            >
+              {saving && <Loader2 size={15} className="animate-spin" />}
+              Delete
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm text-md-on-surface-variant">
+          Delete{" "}
+          <span className="font-semibold text-md-on-surface">
+            {formatCurrency(deleteTarget?.amount || 0)}
+          </span>{" "}
+          from {formatDisplayDate(selectedDate)}?
+        </p>
+      </M3Dialog>
     </div>
   );
 }

@@ -11,10 +11,49 @@ import {
   where,
   addDoc,
   writeBatch,
- 
 } from "firebase/firestore";
 
-const getTodayDate = () => new Date().toISOString().split("T")[0];
+export const getTodayDate = () => new Date().toISOString().split("T")[0];
+
+export const formatCurrency = (amount) => {
+  const num = Number(amount);
+  const safe = Number.isFinite(num) ? num : 0;
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(safe);
+};
+
+export const formatCompactCurrency = (amount) => {
+  const num = Number(amount);
+  const safe = Number.isFinite(num) ? num : 0;
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: Math.abs(safe) >= 1000 ? 0 : 2,
+  }).format(safe);
+};
+
+/**
+ * Parse YYYY-MM-DD safely in local time so dates never shift due to UTC offset.
+ */
+export const parseLocalDate = (dateString) => {
+  if (!dateString) return null;
+  const parts = dateString.split("-").map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return null;
+  return new Date(parts[0], parts[1] - 1, parts[2]);
+};
+
+export const formatDisplayDate = (
+  dateString,
+  options = { weekday: "short", day: "numeric", month: "short", year: "numeric" }
+) => {
+  const date = parseLocalDate(dateString);
+  if (!date) return dateString || "";
+  return date.toLocaleDateString("en-IN", options);
+};
 
 const remarksMatch = (remark1, remark2) => {
   const r1 = remark1 === undefined || remark1 === null ? "" : String(remark1);
@@ -24,857 +63,491 @@ const remarksMatch = (remark1, remark2) => {
 
 const ensureCategoryExists = async (type, category) => {
   const user = auth.currentUser;
-  if (!user) {
-    console.error("User not authenticated for ensureCategoryExists");
-    return;
-  }
+  if (!user || !category?.trim()) return;
 
+  const trimmed = category.trim();
   const categoriesRef = collection(db, "users", user.uid, `${type}Categories`);
-  const q = query(categoriesRef, where("name", "==", category));
+  const q = query(categoriesRef, where("name", "==", trimmed));
   const querySnap = await getDocs(q);
 
   if (querySnap.empty) {
-    try {
-      await addDoc(categoriesRef, {
-        name: category,
-        createdAt: new Date().toISOString(),
-      });
-      console.log(`Category "${category}" added for ${type}.`);
-    } catch (error) {
-      console.error(`Error adding ${type} category:`, error);
-    }
+    await addDoc(categoriesRef, {
+      name: trimmed,
+      createdAt: new Date().toISOString(),
+    });
   }
 };
 
-const addIncome = async (amount, category, remark) => {
+const addEntry = async (type, amount, category, remark = "", date = getTodayDate()) => {
   const user = auth.currentUser;
-  if (!user) {
-    console.error("User not authenticated for addIncome");
-    return;
-  }
+  if (!user) throw new Error("User not authenticated");
 
-  const date = getTodayDate();
-  const ref = doc(db, "users", user.uid, "records", date);
   const numericAmount = Number(amount);
-
-  if (isNaN(numericAmount)) {
-    console.error("Invalid amount provided for addIncome:", amount);
-    return;
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+    throw new Error("Please enter a valid positive amount");
   }
+
+  const trimmedCategory = category?.trim();
+  if (!trimmedCategory) {
+    throw new Error("Category is required");
+  }
+
+  const ref = doc(db, "users", user.uid, "records", date);
+  const totalField = type === "income" ? "totalIncome" : "totalExpense";
 
   const newItem = {
     amount: numericAmount,
-    category,
-    remark: remark === undefined || remark === null ? "" : remark,
+    category: trimmedCategory,
+    remark: remark === undefined || remark === null ? "" : String(remark).trim(),
     timestamp: Date.now(),
   };
 
-  try {
-    await ensureCategoryExists("income", category);
-    const snap = await getDoc(ref);
+  await ensureCategoryExists(type, trimmedCategory);
+  const snap = await getDoc(ref);
 
-    if (snap.exists()) {
-      const currentTotalIncome = Number(snap.data().totalIncome) || 0;
-      await updateDoc(ref, {
-        income: arrayUnion(newItem),
-        totalIncome: currentTotalIncome + numericAmount,
-      });
-    } else {
-      await setDoc(ref, {
-        income: [newItem],
-        expense: [],
-        totalIncome: numericAmount,
-        totalExpense: 0,
-      });
-    }
-    console.log("Income added successfully");
-  } catch (error) {
-    console.error("Error adding income:", error);
-    throw error;
+  if (snap.exists()) {
+    const currentTotal = Number(snap.data()[totalField]) || 0;
+    await updateDoc(ref, {
+      [type]: arrayUnion(newItem),
+      [totalField]: currentTotal + numericAmount,
+    });
+  } else {
+    await setDoc(ref, {
+      income: type === "income" ? [newItem] : [],
+      expense: type === "expense" ? [newItem] : [],
+      totalIncome: type === "income" ? numericAmount : 0,
+      totalExpense: type === "expense" ? numericAmount : 0,
+    });
   }
+
+  return newItem;
 };
 
-const addExpense = async (amount, category, remark) => {
+const deleteEntry = async (type, entryToDelete, date = getTodayDate()) => {
   const user = auth.currentUser;
-  if (!user) {
-    console.error("User not authenticated for addExpense");
-    return;
-  }
+  if (!user) return false;
 
-  const date = getTodayDate();
   const ref = doc(db, "users", user.uid, "records", date);
-  const numericAmount = Number(amount);
+  const totalField = type === "income" ? "totalIncome" : "totalExpense";
 
-  if (isNaN(numericAmount)) {
-    console.error("Invalid amount provided for addExpense:", amount);
-    return;
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return false;
+
+  const data = snap.data();
+  const currentEntries = data[type] || [];
+
+  const targetAmount = Number(entryToDelete.amount);
+  const targetTimestamp = Number(entryToDelete.timestamp);
+
+  const indexToDelete = currentEntries.findIndex(
+    (item) =>
+      Number(item.amount) === targetAmount &&
+      item.category === entryToDelete.category &&
+      remarksMatch(item.remark, entryToDelete.remark) &&
+      Number(item.timestamp) === targetTimestamp
+  );
+
+  if (indexToDelete === -1) return false;
+
+  const updatedEntries = [
+    ...currentEntries.slice(0, indexToDelete),
+    ...currentEntries.slice(indexToDelete + 1),
+  ];
+
+  const newTotal = updatedEntries.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+
+  await updateDoc(ref, {
+    [type]: updatedEntries,
+    [totalField]: newTotal,
+  });
+
+  return true;
+};
+
+const updateEntry = async (
+  type,
+  originalEntry,
+  updatedData,
+  date = getTodayDate()
+) => {
+  const user = auth.currentUser;
+  if (!user) return false;
+
+  const ref = doc(db, "users", user.uid, "records", date);
+  const totalField = type === "income" ? "totalIncome" : "totalExpense";
+
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return false;
+
+  const data = snap.data();
+  const currentEntries = data[type] || [];
+
+  const originalAmount = Number(originalEntry.amount);
+  const originalTimestamp = Number(originalEntry.timestamp);
+
+  const indexToUpdate = currentEntries.findIndex(
+    (item) =>
+      Number(item.amount) === originalAmount &&
+      item.category === originalEntry.category &&
+      remarksMatch(item.remark, originalEntry.remark) &&
+      Number(item.timestamp) === originalTimestamp
+  );
+
+  if (indexToUpdate === -1) return false;
+
+  const updatedEntries = [...currentEntries];
+  const sanitized = { ...updatedData };
+  if (Object.prototype.hasOwnProperty.call(sanitized, "remark")) {
+    sanitized.remark =
+      sanitized.remark === undefined || sanitized.remark === null
+        ? ""
+        : String(sanitized.remark).trim();
+  }
+  if (Object.prototype.hasOwnProperty.call(sanitized, "amount")) {
+    sanitized.amount = Number(sanitized.amount);
   }
 
-  const newItem = {
-    amount: numericAmount,
-    category,
-    remark: remark === undefined || remark === null ? "" : remark,
-    timestamp: Date.now(),
+  updatedEntries[indexToUpdate] = {
+    ...currentEntries[indexToUpdate],
+    ...sanitized,
   };
 
-  try {
-    await ensureCategoryExists("expense", category);
-    const snap = await getDoc(ref);
-
-    if (snap.exists()) {
-      const currentTotalExpense = Number(snap.data().totalExpense) || 0;
-      await updateDoc(ref, {
-        expense: arrayUnion(newItem),
-        totalExpense: currentTotalExpense + numericAmount,
-      });
-    } else {
-      await setDoc(ref, {
-        income: [],
-        expense: [newItem],
-        totalIncome: 0,
-        totalExpense: numericAmount,
-      });
-    }
-    console.log("Expense added successfully");
-  } catch (error) {
-    console.error("Error adding expense:", error);
-    throw error;
+  if (updatedData.category && updatedData.category !== originalEntry.category) {
+    await ensureCategoryExists(type, updatedData.category);
   }
+
+  const newTotal = updatedEntries.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+
+  await updateDoc(ref, {
+    [type]: updatedEntries,
+    [totalField]: newTotal,
+  });
+
+  return true;
 };
 
-const deleteIncome = async (incomeToDelete) => {
-  const user = auth.currentUser;
-  if (!user) {
-    console.error("User not authenticated for deleteIncome");
-    return false;
-  }
+const addIncome = (amount, category, remark, date = getTodayDate()) =>
+  addEntry("income", amount, category, remark, date);
 
-  const date = getTodayDate();
-  const ref = doc(db, "users", user.uid, "records", date);
+const addExpense = (amount, category, remark, date = getTodayDate()) =>
+  addEntry("expense", amount, category, remark, date);
 
-  try {
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      console.error("Document for today does not exist, cannot delete income.");
-      return false;
-    }
+const deleteIncome = (incomeToDelete, date = getTodayDate()) =>
+  deleteEntry("income", incomeToDelete, date);
 
-    const data = snap.data();
-    const currentIncomes = data.income || [];
+const deleteExpense = (expenseToDelete, date = getTodayDate()) =>
+  deleteEntry("expense", expenseToDelete, date);
 
-    const numericAmountToDelete = Number(incomeToDelete.amount);
-    const numericTimestampToDelete = Number(incomeToDelete.timestamp);
+const updateIncome = (originalIncome, updatedIncomeData, date = getTodayDate()) =>
+  updateEntry("income", originalIncome, updatedIncomeData, date);
 
-    const indexToDelete = currentIncomes.findIndex(
-      (item) =>
-        Number(item.amount) === numericAmountToDelete &&
-        item.category === incomeToDelete.category &&
-        remarksMatch(item.remark, incomeToDelete.remark) &&
-        Number(item.timestamp) === numericTimestampToDelete
-    );
+const updateExpense = (originalExpense, updatedExpenseData, date = getTodayDate()) =>
+  updateEntry("expense", originalExpense, updatedExpenseData, date);
 
-    if (indexToDelete === -1) {
-      console.error(
-        "Could not find income to delete in Firebase. Check matching criteria:",
-        incomeToDelete
-      );
-      console.log("incomeToDelete:", incomeToDelete);
-      console.log(
-        "Current incomes in DB for matching:",
-        currentIncomes.map((ci) => ({
-          amount: ci.amount,
-          category: ci.category,
-          remark: ci.remark,
-          timestamp: ci.timestamp,
-        }))
-      );
-      return false;
-    }
-
-    const updatedIncomes = [
-      ...currentIncomes.slice(0, indexToDelete),
-      ...currentIncomes.slice(indexToDelete + 1),
-    ];
-
-    const newTotalIncome = updatedIncomes.reduce(
-      (sum, item) => sum + Number(item.amount),
-      0
-    );
-
-    await updateDoc(ref, {
-      income: updatedIncomes,
-      totalIncome: newTotalIncome,
-    });
-
-    console.log("Income deleted successfully from Firebase.");
-    return true;
-  } catch (error) {
-    console.error("Error deleting income from Firebase:", error);
-    throw error;
-  }
-};
-
-const deleteExpense = async (expenseToDelete) => {
-  const user = auth.currentUser;
-  if (!user) {
-    console.error("User not authenticated for deleteExpense");
-    return false;
-  }
-
-  const date = getTodayDate();
-  const ref = doc(db, "users", user.uid, "records", date);
-
-  try {
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      console.error(
-        "Document for today does not exist, cannot delete expense."
-      );
-      return false;
-    }
-
-    const data = snap.data();
-    const currentExpenses = data.expense || [];
-
-    const numericAmountToDelete = Number(expenseToDelete.amount);
-    const numericTimestampToDelete = Number(expenseToDelete.timestamp);
-
-    const indexToDelete = currentExpenses.findIndex(
-      (item) =>
-        Number(item.amount) === numericAmountToDelete &&
-        item.category === expenseToDelete.category &&
-        remarksMatch(item.remark, expenseToDelete.remark) &&
-        Number(item.timestamp) === numericTimestampToDelete
-    );
-
-    if (indexToDelete === -1) {
-      console.error(
-        "Could not find expense to delete in Firebase. Check matching criteria:",
-        expenseToDelete
-      );
-      console.log("expenseToDelete:", expenseToDelete);
-      console.log(
-        "Current expenses in DB for matching:",
-        currentExpenses.map((ce) => ({
-          amount: ce.amount,
-          category: ce.category,
-          remark: ce.remark,
-          timestamp: ce.timestamp,
-        }))
-      );
-      return false;
-    }
-
-    const updatedExpenses = [
-      ...currentExpenses.slice(0, indexToDelete),
-      ...currentExpenses.slice(indexToDelete + 1),
-    ];
-
-    const newTotalExpense = updatedExpenses.reduce(
-      (sum, item) => sum + Number(item.amount),
-      0
-    );
-
-    await updateDoc(ref, {
-      expense: updatedExpenses,
-      totalExpense: newTotalExpense,
-    });
-
-    console.log("Expense deleted successfully from Firebase.");
-    return true;
-  } catch (error) {
-    console.error("Error deleting expense from Firebase:", error);
-    throw error;
-  }
-};
-
-const updateIncome = async (originalIncome, updatedIncomeData) => {
-  const user = auth.currentUser;
-  if (!user) {
-    console.error("User not authenticated for updateIncome");
-    return false;
-  }
-
-  const date = getTodayDate();
-  const ref = doc(db, "users", user.uid, "records", date);
-
-  try {
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      console.error("Document for today does not exist, cannot update income.");
-      return false;
-    }
-
-    const data = snap.data();
-    const currentIncomes = data.income || [];
-
-    const numericOriginalAmount = Number(originalIncome.amount);
-    const numericOriginalTimestamp = Number(originalIncome.timestamp);
-
-    const indexToUpdate = currentIncomes.findIndex(
-      (item) =>
-        Number(item.amount) === numericOriginalAmount &&
-        item.category === originalIncome.category &&
-        remarksMatch(item.remark, originalIncome.remark) &&
-        Number(item.timestamp) === numericOriginalTimestamp
-    );
-
-    if (indexToUpdate === -1) {
-      console.error(
-        "Could not find income to update in Firebase. Check matching criteria for originalIncome:",
-        originalIncome
-      );
-      console.log(
-        "Current incomes in DB for matching:",
-        currentIncomes.map((ci) => ({
-          amount: ci.amount,
-          category: ci.category,
-          remark: ci.remark,
-          timestamp: ci.timestamp,
-        }))
-      );
-      return false;
-    }
-
-    const updatedIncomes = [...currentIncomes];
-    const finalUpdatedData = { ...updatedIncomeData };
-    if (finalUpdatedData.hasOwnProperty("remark")) {
-      finalUpdatedData.remark =
-        finalUpdatedData.remark === undefined ||
-        finalUpdatedData.remark === null
-          ? ""
-          : finalUpdatedData.remark;
-    }
-
-    updatedIncomes[indexToUpdate] = {
-      ...currentIncomes[indexToUpdate],
-      ...finalUpdatedData,
-      amount: Number(finalUpdatedData.amount),
-    };
-
-    if (
-      updatedIncomeData.category &&
-      updatedIncomeData.category !== originalIncome.category
-    ) {
-      await ensureCategoryExists("income", updatedIncomeData.category);
-    }
-
-    const newTotalIncome = updatedIncomes.reduce(
-      (sum, item) => sum + Number(item.amount),
-      0
-    );
-
-    await updateDoc(ref, {
-      income: updatedIncomes,
-      totalIncome: newTotalIncome,
-    });
-
-    console.log("Income updated successfully in Firebase.");
-    return true;
-  } catch (error) {
-    console.error("Error updating income in Firebase:", error);
-    throw error;
-  }
-};
-const updateExpense = async (originalExpense, updatedExpenseData) => {
-  const user = auth.currentUser;
-  if (!user) {
-    console.error("User not authenticated for updateExpense");
-    return false;
-  }
-
-  const date = getTodayDate();
-  const ref = doc(db, "users", user.uid, "records", date);
-
-  try {
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      console.error(
-        "Document for today does not exist, cannot update expense."
-      );
-      return false;
-    }
-
-    const data = snap.data();
-    const currentExpenses = data.expense || [];
-
-    const numericOriginalAmount = Number(originalExpense.amount);
-    const numericOriginalTimestamp = Number(originalExpense.timestamp);
-
-    const indexToUpdate = currentExpenses.findIndex(
-      (item) =>
-        Number(item.amount) === numericOriginalAmount &&
-        item.category === originalExpense.category &&
-        remarksMatch(item.remark, originalExpense.remark) &&
-        Number(item.timestamp) === numericOriginalTimestamp
-    );
-
-    if (indexToUpdate === -1) {
-      console.error(
-        "Could not find expense to update in Firebase. Check matching criteria for originalExpense:",
-        originalExpense
-      );
-      console.log(
-        "Current expenses in DB for matching:",
-        currentExpenses.map((ce) => ({
-          amount: ce.amount,
-          category: ce.category,
-          remark: ce.remark,
-          timestamp: ce.timestamp,
-        }))
-      );
-      return false;
-    }
-
-    const updatedExpenses = [...currentExpenses];
-    const finalUpdatedData = { ...updatedExpenseData };
-    if (finalUpdatedData.hasOwnProperty("remark")) {
-      finalUpdatedData.remark =
-        finalUpdatedData.remark === undefined ||
-        finalUpdatedData.remark === null
-          ? ""
-          : finalUpdatedData.remark;
-    }
-
-    updatedExpenses[indexToUpdate] = {
-      ...currentExpenses[indexToUpdate],
-      ...finalUpdatedData,
-      amount: Number(finalUpdatedData.amount),
-    };
-
-    if (
-      updatedExpenseData.category &&
-      updatedExpenseData.category !== originalExpense.category
-    ) {
-      await ensureCategoryExists("expense", updatedExpenseData.category);
-    }
-
-    const newTotalExpense = updatedExpenses.reduce(
-      (sum, item) => sum + Number(item.amount),
-      0
-    );
-
-    await updateDoc(ref, {
-      expense: updatedExpenses,
-      totalExpense: newTotalExpense,
-    });
-
-    console.log("Expense updated successfully in Firebase.");
-    return true;
-  } catch (error) {
-    console.error("Error updating expense in Firebase:", error);
-    throw error;
-  }
-};
-
-const getTodayIncomes = async () => {
+const getEntriesByDateGrouped = async (type, date = getTodayDate()) => {
   const user = auth.currentUser;
   if (!user) return [];
 
-  const date = getTodayDate();
   const ref = doc(db, "users", user.uid, "records", date);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return [];
 
-  try {
-    const snap = await getDoc(ref);
-    if (!snap.exists()) return [];
+  const list = snap.data()[type] || [];
+  const categorized = {};
 
-    const incomes = snap.data().income || [];
-    const categorized = {};
-
-    incomes.forEach((item) => {
-      if (!categorized[item.category]) {
-        categorized[item.category] = [];
-      }
-      categorized[item.category].push({
-        amount: Number(item.amount),
-        remark:
-          item.remark === undefined || item.remark === null ? "" : item.remark,
-        timestamp: item.timestamp,
-        category: item.category,
-      });
+  list.forEach((item) => {
+    const key = item.category || "Uncategorized";
+    if (!categorized[key]) categorized[key] = [];
+    categorized[key].push({
+      amount: Number(item.amount) || 0,
+      remark: item.remark === undefined || item.remark === null ? "" : item.remark,
+      timestamp: item.timestamp,
+      category: key,
     });
+  });
 
-    return Object.entries(categorized).map(([name, incomeEntries]) => ({
-      name,
-      incomes: incomeEntries,
-    }));
-  } catch (error) {
-    console.error("Error fetching today's incomes:", error);
-    return [];
-  }
+  const prop = type === "income" ? "incomes" : "expenses";
+  return Object.entries(categorized).map(([name, entries]) => ({
+    name,
+    [prop]: entries,
+  }));
 };
 
-const getTodayExpenses = async () => {
-  const user = auth.currentUser;
-  if (!user) return [];
+const getTodayIncomes = () => getEntriesByDateGrouped("income", getTodayDate());
+const getTodayExpenses = () => getEntriesByDateGrouped("expense", getTodayDate());
 
-  const date = getTodayDate();
-  const ref = doc(db, "users", user.uid, "records", date);
-
-  try {
-    const snap = await getDoc(ref);
-    if (!snap.exists()) return [];
-
-    const expenses = snap.data().expense || [];
-    const categorized = {};
-
-    expenses.forEach((item) => {
-      if (!categorized[item.category]) {
-        categorized[item.category] = [];
-      }
-      categorized[item.category].push({
-        amount: Number(item.amount),
-        remark:
-          item.remark === undefined || item.remark === null ? "" : item.remark,
-        timestamp: item.timestamp,
-        category: item.category,
-      });
-    });
-
-    return Object.entries(categorized).map(([name, expenseEntries]) => ({
-      name,
-      expenses: expenseEntries,
-    }));
-  } catch (error) {
-    console.error("Error fetching today's expenses:", error);
-    return [];
-  }
-};
-
-const getIncomeCategories = async () => {
+const getCategories = async (type) => {
   const user = auth.currentUser;
   if (!user) return [];
 
   try {
-    const categoriesRef = collection(db, "users", user.uid, "incomeCategories");
+    const categoriesRef = collection(db, "users", user.uid, `${type}Categories`);
     const querySnap = await getDocs(categoriesRef);
-    return querySnap.docs.map((doc) => doc.data().name);
+    return querySnap.docs
+      .map((d) => d.data().name)
+      .filter(Boolean)
+      .sort((a, b) => a.localeCompare(b));
   } catch (error) {
-    console.error("Error fetching income categories:", error);
+    console.error(`Error fetching ${type} categories:`, error);
     return [];
   }
 };
 
-const getExpenseCategories = async () => {
+const getIncomeCategories = () => getCategories("income");
+const getExpenseCategories = () => getCategories("expense");
+
+const addCategory = async (type, categoryName) => {
   const user = auth.currentUser;
-  if (!user) return [];
+  if (!user) throw new Error("User not authenticated");
 
-  try {
-    const categoriesRef = collection(
-      db,
-      "users",
-      user.uid,
-      "expenseCategories"
-    );
-    const querySnap = await getDocs(categoriesRef);
-    return querySnap.docs.map((doc) => doc.data().name);
-  } catch (error) {
-    console.error("Error fetching expense categories:", error);
-    return [];
+  const trimmed = categoryName?.trim();
+  if (!trimmed) throw new Error("Category name cannot be empty");
+
+  const existing = await getCategories(type);
+  if (existing.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
+    throw new Error("Category already exists");
   }
+
+  const categoryRef = collection(db, "users", user.uid, `${type}Categories`);
+  await addDoc(categoryRef, {
+    name: trimmed,
+    createdAt: new Date().toISOString(),
+  });
+  return trimmed;
 };
 
-const addIncomeCategory = async (categoryName) => {
+const addIncomeCategory = (name) => addCategory("income", name);
+const addExpenseCategory = (name) => addCategory("expense", name);
+
+const deleteCategoryInternal = async (type, categoryName) => {
   const user = auth.currentUser;
-  if (!user) {
-    console.error("User not authenticated for addIncomeCategory");
-    return;
-  }
-  if (!categoryName || categoryName.trim() === "") {
-    console.error("Category name cannot be empty.");
-    return;
-  }
+  if (!user) throw new Error("User not authenticated");
 
-  try {
-    const existingCategories = await getIncomeCategories();
-    if (existingCategories.includes(categoryName.trim())) {
-      console.warn(`Income category "${categoryName.trim()}" already exists.`);
-      return;
-    }
+  const userId = user.uid;
+  const batch = writeBatch(db);
+  const totalField = type === "income" ? "totalIncome" : "totalExpense";
 
-    const categoryRef = collection(db, "users", user.uid, "incomeCategories");
-    await addDoc(categoryRef, {
-      name: categoryName.trim(),
-      createdAt: new Date().toISOString(),
-    });
-    console.log(`Income category "${categoryName.trim()}" added.`);
-  } catch (error) {
-    console.error("Error adding income category: ", error);
-    throw error;
-  }
-};
+  const categoriesRef = collection(db, "users", userId, `${type}Categories`);
+  const categoryQuery = query(categoriesRef, where("name", "==", categoryName));
+  const categorySnapshot = await getDocs(categoryQuery);
 
-const addExpenseCategory = async (categoryName) => {
-  const user = auth.currentUser;
-  if (!user) {
-    console.error("User not authenticated for addExpenseCategory");
-    return;
-  }
-  if (!categoryName || categoryName.trim() === "") {
-    console.error("Category name cannot be empty.");
-    return;
+  if (categorySnapshot.empty) {
+    throw new Error(`Category "${categoryName}" not found`);
   }
 
-  try {
-    const existingCategories = await getExpenseCategories();
-    if (existingCategories.includes(categoryName.trim())) {
-      console.warn(`Expense category "${categoryName.trim()}" already exists.`);
-      return;
-    }
-    const categoryRef = collection(db, "users", user.uid, "expenseCategories");
-    await addDoc(categoryRef, {
-      name: categoryName.trim(),
-      createdAt: new Date().toISOString(),
-    });
-    console.log(`Expense category "${categoryName.trim()}" added.`);
-  } catch (error) {
-    console.error("Error adding expense category: ", error);
-    throw error;
-  }
-};
+  categorySnapshot.forEach((docSnap) => {
+    batch.delete(docSnap.ref);
+  });
 
-export const deleteIncomeCategory = async (categoryName) => {
-  try {
-    const user = auth.currentUser;
-    if (!user) {
-      console.error("No user is signed in");
-      return false;
-    }
+  // Correctly update all records inside users/{uid}/records for both income & expense
+  const recordsRef = collection(db, "users", userId, "records");
+  const recordsSnapshot = await getDocs(recordsRef);
 
-    const userId = user.uid;
-    const batch = writeBatch(db);
-
-    // Step 1: Delete the category from the categories collection
-    const categoriesRef = collection(db, "users", userId, "incomeCategories");
-    const categoryQuery = query(categoriesRef, where("name", "==", categoryName));
-    const categorySnapshot = await getDocs(categoryQuery);
-
-    if (categorySnapshot.empty) {
-      console.error("Category not found");
-      return false;
-    }
-
-    // Add category deletion to batch
-    categorySnapshot.forEach((doc) => {
-      batch.delete(doc.ref);
-    });
-
-    // Step 2: Update any records that use this category
-    // Get all dates that might have records
-    const recordsRef = collection(db, "users", userId, "records");
-    const recordsSnapshot = await getDocs(recordsRef);
-
-    recordsSnapshot.forEach((recordDoc) => {
-      const recordData = recordDoc.data();
-      let recordUpdated = false;
-      
-      // Check if this record has incomes to update
-      if (recordData.income && Array.isArray(recordData.income)) {
-        const updatedIncomes = recordData.income.filter(item => item.category !== categoryName);
-        
-        // If we filtered out any items, we need to update the record
-        if (updatedIncomes.length !== recordData.income.length) {
-          recordUpdated = true;
-          console.log("recordUpdated", recordUpdated);
-          // Recalculate the total income
-          const newTotalIncome = updatedIncomes.reduce(
-            (sum, item) => sum + Number(item.amount), 0
-          );
-          
-          // Update the record with new data
-          batch.update(recordDoc.ref, {
-            income: updatedIncomes,
-            totalIncome: newTotalIncome
-          });
-        }
-      }
-    });
-
-    // Execute the batch
-    await batch.commit();
-    console.log(`Income category "${categoryName}" successfully deleted from database.`);
-    return true;
-  } catch (error) {
-    console.error("Error deleting income category:", error);
-    throw error;
-  }
-};
-
-export const updateIncomeCategory = async (oldCategoryName, newCategoryName) => {
-  try {
-    const user = auth.currentUser;
-    if (!user) {
-      console.error("No user is signed in");
-      return false; 
-    }
-
-    if (!oldCategoryName || !newCategoryName || oldCategoryName === newCategoryName) {
-      console.error("Invalid category names provided");
-      return false;
-    }
-
-    const userId = user.uid;
-    const batch = writeBatch(db);
-
-    // Step 1: Check if new category name already exists
-    const existingCategories = await getIncomeCategories();
-    if (existingCategories.includes(newCategoryName)) {
-      console.error(`Income category "${newCategoryName}" already exists.`);
-      return false;
-    }
-
-    // Step 2: Find the category document to update
-    const categoriesRef = collection(db, "users", userId, "incomeCategories");
-    const q = query(categoriesRef, where("name", "==", oldCategoryName));
-    const snapshot = await getDocs(q);
-
-    if (snapshot.empty) {
-      console.error(`Category "${oldCategoryName}" not found`);
-      return false;
-    }
-
-    // Update the category name in the categories collection
-    snapshot.forEach(docSnap => {
-      batch.update(docSnap.ref, { name: newCategoryName });
-    });
-
-    // Step 3: Update any records that use this category
-    const recordsRef = collection(db, "users", userId, "records");
-    const recordsSnapshot = await getDocs(recordsRef);
-
-    recordsSnapshot.forEach((recordDoc) => {
-      const recordData = recordDoc.data();
-      let recordUpdated = false;
-      
-      // Check if this record has incomes to update
-      if (recordData.income && Array.isArray(recordData.income)) {
-        const updatedIncomes = recordData.income.map(item => {
-          if (item.category === oldCategoryName) {
-            recordUpdated = true;
-            return { ...item, category: newCategoryName };
-          }
-          return item;
+  recordsSnapshot.forEach((recordDoc) => {
+    const recordData = recordDoc.data();
+    const entries = recordData[type];
+    if (Array.isArray(entries)) {
+      const filtered = entries.filter((item) => item.category !== categoryName);
+      if (filtered.length !== entries.length) {
+        const newTotal = filtered.reduce(
+          (sum, item) => sum + Number(item.amount || 0),
+          0
+        );
+        batch.update(recordDoc.ref, {
+          [type]: filtered,
+          [totalField]: newTotal,
         });
-        
-        // If we updated any items, update the record
-        if (recordUpdated) {
-          batch.update(recordDoc.ref, {
-            income: updatedIncomes
-          });
+      }
+    }
+  });
+
+  await batch.commit();
+  return true;
+};
+
+const updateCategoryInternal = async (type, oldCategoryName, newCategoryName) => {
+  const user = auth.currentUser;
+  if (!user) throw new Error("User not authenticated");
+
+  const newTrimmed = newCategoryName?.trim();
+  if (!oldCategoryName || !newTrimmed || oldCategoryName === newTrimmed) {
+    throw new Error("Invalid category name");
+  }
+
+  const userId = user.uid;
+  const existing = await getCategories(type);
+  if (
+    existing.some(
+      (c) =>
+        c.toLowerCase() === newTrimmed.toLowerCase() && c !== oldCategoryName
+    )
+  ) {
+    throw new Error(`Category "${newTrimmed}" already exists`);
+  }
+
+  const batch = writeBatch(db);
+  const categoriesRef = collection(db, "users", userId, `${type}Categories`);
+  const q = query(categoriesRef, where("name", "==", oldCategoryName));
+  const snapshot = await getDocs(q);
+
+  if (snapshot.empty) {
+    throw new Error(`Category "${oldCategoryName}" not found`);
+  }
+
+  snapshot.forEach((docSnap) => {
+    batch.update(docSnap.ref, { name: newTrimmed });
+  });
+
+  // Correctly rename category across all records inside users/{uid}/records
+  const recordsRef = collection(db, "users", userId, "records");
+  const recordsSnapshot = await getDocs(recordsRef);
+
+  recordsSnapshot.forEach((recordDoc) => {
+    const recordData = recordDoc.data();
+    const entries = recordData[type];
+    if (Array.isArray(entries)) {
+      let changed = false;
+      const updated = entries.map((item) => {
+        if (item.category === oldCategoryName) {
+          changed = true;
+          return { ...item, category: newTrimmed };
         }
-      }
-    });
-
-    // Execute the batch
-    await batch.commit();
-    console.log(`Income category "${oldCategoryName}" successfully updated to "${newCategoryName}" in database.`);
-    return true;
-  } catch (error) {
-    console.error("Error updating income category:", error);
-    throw error;
-  }
-};
-export const deleteExpenseCategory = async (categoryName) => {
-  try {
-    const user = auth.currentUser;
-
-    if (!user) {
-      throw new Error("User not authenticated");
-    }
-
-    const userId = user.uid;
-    const batch = writeBatch(db);
-
-    // Step 1: Delete the category from the categories collection
-    const categoriesRef = collection(db, "users", userId, "expenseCategories");
-    const categoryQuery = query(
-      categoriesRef,
-      where("name", "==", categoryName)
-    );
-    const categorySnapshot = await getDocs(categoryQuery);
-
-    if (categorySnapshot.empty) {
-      throw new Error("Category not found");
-    }
-
-    // Add category deletion to batch
-    categorySnapshot.forEach((doc) => {
-      batch.delete(doc.ref);
-    });
-
-    // Step 2: Delete all expenses in that category
-    const expensesRef = collection(db, "users", userId, "expenses");
-    const expensesQuery = query(
-      expensesRef,
-      where("category", "==", categoryName)
-    );
-    const expenseSnapshot = await getDocs(expensesQuery);
-
-    // Add expense deletions to batch
-    expenseSnapshot.forEach((doc) => {
-      batch.delete(doc.ref);
-    });
-
-    // Execute the batch write
-    await batch.commit();
-
-    return true;
-  } catch (error) {
-    console.error("Error deleting category:", error);
-    throw error;
-  }
-};
-
-export const updateExpenseCategory = async (oldCategoryName, newCategoryName) => {
-  try {
-    const user = auth.currentUser;
-    if (!user) throw new Error("User not authenticated");
-
-    if (!oldCategoryName || !newCategoryName || oldCategoryName === newCategoryName) {
-      throw new Error("Invalid category names provided");
-    }
-
-    const userId = user.uid;
-    const batch = writeBatch(db);
-
-    // Find the expense category document to update
-    const categoriesRef = collection(db, "users", userId, "expenseCategories");
-    const q = query(categoriesRef, where("name", "==", oldCategoryName));
-    const snapshot = await getDocs(q);
-
-    if (snapshot.empty) throw new Error(`Category "${oldCategoryName}" not found`);
-
-    // Update the category name in the category collection
-    snapshot.forEach(docSnap => {
-      batch.update(docSnap.ref, { name: newCategoryName });
-    });
-
-    // Update the category name in the current month's expenses
-    const today = new Date();
-    const year = today.getFullYear();
-    const month = today.getMonth() + 1;
-    const monthKey = `${year}-${month}`;
-    const expensesDocRef = doc(db, "users", userId, "expenses", monthKey);
-    const expensesDoc = await getDoc(expensesDocRef);
-
-    if (expensesDoc.exists()) {
-      const expensesData = expensesDoc.data();
-
-      if (expensesData[oldCategoryName]) {
-        expensesData[newCategoryName] = expensesData[oldCategoryName];
-        delete expensesData[oldCategoryName];
-        batch.set(expensesDocRef, expensesData);
+        return item;
+      });
+      if (changed) {
+        batch.update(recordDoc.ref, { [type]: updated });
       }
     }
+  });
 
-    await batch.commit();
-    return true;
-  } catch (error) {
-    console.error("Error updating category:", error);
-    throw error;
-  }
+  await batch.commit();
+  return true;
 };
 
+export const deleteIncomeCategory = (categoryName) =>
+  deleteCategoryInternal("income", categoryName);
+
+export const updateIncomeCategory = (oldName, newName) =>
+  updateCategoryInternal("income", oldName, newName);
+
+export const deleteExpenseCategory = (categoryName) =>
+  deleteCategoryInternal("expense", categoryName);
+
+export const updateExpenseCategory = (oldName, newName) =>
+  updateCategoryInternal("expense", oldName, newName);
+
+/**
+ * Fetches rich dashboard summary data in a single Firestore pass.
+ */
+export const getDashboardSummary = async () => {
+  const user = auth.currentUser;
+  if (!user) return null;
+
+  const today = getTodayDate();
+  const currentMonth = today.slice(0, 7);
+
+  // Build last 7 days list
+  const last7Days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    last7Days.push(d.toISOString().split("T")[0]);
+  }
+
+  const recordsRef = collection(db, "users", user.uid, "records");
+  const bankRef = doc(db, "users", user.uid, "settings", "bank");
+
+  const [snapshot, bankSnap] = await Promise.all([
+    getDocs(recordsRef),
+    getDoc(bankRef),
+  ]);
+
+  let totalIncomeAll = 0;
+  let totalExpenseAll = 0;
+  let todayIncome = 0;
+  let todayExpense = 0;
+  let monthIncome = 0;
+  let monthExpense = 0;
+
+  const byDateMap = {};
+  const recentTransactions = [];
+
+  snapshot.forEach((recordDoc) => {
+    const date = recordDoc.id;
+    const data = recordDoc.data();
+    const inc = Number(data.totalIncome) || 0;
+    const exp = Number(data.totalExpense) || 0;
+
+    totalIncomeAll += inc;
+    totalExpenseAll += exp;
+    byDateMap[date] = { income: inc, expense: exp };
+
+    if (date === today) {
+      todayIncome = inc;
+      todayExpense = exp;
+    }
+
+    if (date.startsWith(currentMonth)) {
+      monthIncome += inc;
+      monthExpense += exp;
+    }
+
+    if (Array.isArray(data.income)) {
+      data.income.forEach((item) => {
+        recentTransactions.push({
+          ...item,
+          type: "income",
+          date,
+          amount: Number(item.amount) || 0,
+        });
+      });
+    }
+    if (Array.isArray(data.expense)) {
+      data.expense.forEach((item) => {
+        recentTransactions.push({
+          ...item,
+          type: "expense",
+          date,
+          amount: Number(item.amount) || 0,
+        });
+      });
+    }
+  });
+
+  recentTransactions.sort((a, b) => {
+    if (b.date !== a.date) return b.date.localeCompare(a.date);
+    return (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0);
+  });
+
+  const initialBalance = bankSnap.exists()
+    ? Number(bankSnap.data().initialBalance) || 0
+    : 0;
+
+  const trend = last7Days.map((date) => {
+    const parsed = parseLocalDate(date);
+    const label = parsed
+      ? parsed.toLocaleDateString("en-IN", { weekday: "short" })
+      : date.slice(5);
+    return {
+      date,
+      label,
+      income: byDateMap[date]?.income || 0,
+      expense: byDateMap[date]?.expense || 0,
+    };
+  });
+
+  return {
+    todayIncome,
+    todayExpense,
+    monthIncome,
+    monthExpense,
+    initialBalance,
+    bankBalance: initialBalance + totalIncomeAll - totalExpenseAll,
+    trend,
+    recentTransactions: recentTransactions.slice(0, 6),
+    totalRecordsCount: snapshot.size,
+  };
+};
 
 export {
   addIncome,

@@ -66,3 +66,6 @@ One-time GitHub setup:
    - `VITE_FIREBASE_APP_ID`
    - `VITE_FIREBASE_MEASUREMENT_ID`
 3. In **Firebase Console → Authentication → Settings → Authorized domains**, add `shabeebkaruvath.github.io`.
+4. Images
+   <img width="1585" height="752" alt="Screenshot From 2026-12-30 13-28-06" src="https://github.com/user-attachments/assets/e0ef8a24-1911-4f96-96a3-8c8abf581abc" />
+

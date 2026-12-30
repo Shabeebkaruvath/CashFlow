@@ -2,7 +2,9 @@
 
 A modern personal finance tracker redesigned with **Google Material Design 3 (M3)** and full **Progressive Web App (PWA)** offline support.
 
-**Live preview:** [shabeebkaruvath.github.io/CashFlow](https://shabeebkaruvath.github.io/CashFlow/)
+**Live previews:**
+- **Vercel:** [cashflow-six-pi.vercel.app](https://cashflow-six-pi.vercel.app/)
+- **GitHub Pages:** [shabeebkaruvath.github.io/CashFlow](https://shabeebkaruvath.github.io/CashFlow/)
 
 ## Features
 
@@ -51,11 +53,13 @@ A modern personal finance tracker redesigned with **Google Material Design 3 (M3
    yarn preview
    ```
 
-## Deployment (GitHub Pages)
+## Deployment (Dual: GitHub Pages + Vercel)
 
-Automated via [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) on every push to `main`.
+Both platforms deploy from `main` with automatic base-path handling via `VITE_BASE_PATH` in [`vite.config.js`](vite.config.js):
+- **Vercel** builds with the default base path `/`.
+- **GitHub Pages** builds with `VITE_BASE_PATH=/CashFlow/` inside [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
 
-One-time GitHub setup:
+### GitHub Pages (one-time setup)
 1. Go to **Repository → Settings → Pages → Build and deployment → Source** and select **GitHub Actions**.
 2. Go to **Repository → Settings → Secrets and variables → Actions → New repository secret** and add:
    - `VITE_FIREBASE_API_KEY`
@@ -66,6 +70,15 @@ One-time GitHub setup:
    - `VITE_FIREBASE_APP_ID`
    - `VITE_FIREBASE_MEASUREMENT_ID`
 3. In **Firebase Console → Authentication → Settings → Authorized domains**, add `shabeebkaruvath.github.io`.
+<<<<<<< HEAD
 4. Images
    <img width="1585" height="752" alt="Screenshot From 2026-12-30 13-28-06" src="https://github.com/user-attachments/assets/e0ef8a24-1911-4f96-96a3-8c8abf581abc" />
 
+=======
+
+### Vercel (one-time setup)
+1. In **Vercel Dashboard → CashFlow → Settings → Git**, ensure `Shabeebkaruvath/CashFlow` (`main`) is connected.
+2. In **Settings → General → Node.js Version**, select **20.x** or **22.x**.
+3. Ensure the same 7 `VITE_FIREBASE_*` keys are configured in **Settings → Environment Variables**.
+4. Leave `VITE_BASE_PATH` unset on Vercel (defaults to `/`).
+>>>>>>> 27e2aa0 (ci: support dual deployment for both Vercel (/) and GitHub Pages (/CashFlow/))
